@@ -1,0 +1,23 @@
+.modeSwitch{display:flex;align-items:center;gap:2px;padding:3px;margin-right:9px;background:#eef1f5;border-radius:10px;flex:none}
+.modeSwitch button{font-size:12px;padding:5px 12px;color:#5f7087;border-radius:7px}
+.modeSwitch .on{color:#213a5d;background:white;box-shadow:0 1px 3px #1b2e4917;font-weight:600}
+#gutter{position:absolute;inset:0;pointer-events:none}
+.addHere{pointer-events:auto;position:absolute;width:22px;height:22px;border-radius:6px;padding:0;border:1px solid #dee5ee;color:#93a2b7;background:#fbfcfe}
+.addHere svg{width:15px;height:15px;stroke-width:1.9}
+.addHere.hovered,.addHere:focus-visible,.addHere:hover{background:#eef4ff;color:#244675;border-color:#93aecf}
+.addHere:hover{background:#223d64;color:white}
+.atomicMark.pictureMark{display:block;background:#fff8dc;outline:2px solid #ebc260;border-radius:9px}
+.atomicMark.pictureMark .figure{margin:0}
+.atomicMark.pictureMark .figure>span{padding-bottom:7px}
+.atomicMark .formula{background:transparent}
+mark.approx{outline:2px solid #e0a940}
+#sourceArea{display:flex;flex:1;flex-direction:column;min-height:0;background:#fbfcfe}
+.codebar{display:flex;gap:9px;align-items:center;padding:9px 24px;color:#51627b;font-size:12px;border-bottom:1px solid var(--line)}
+.codebar button{font-weight:550;color:#2b517d}
+#sourceText{flex:1;width:100%;background:transparent;resize:none;color:#273951;outline:0;padding:24px clamp(30px,5vw,86px) 100px;font:15px/1.9 "SF Mono",Menlo,"PingFang SC",monospace;tab-size:4;white-space:pre-wrap;overflow-wrap:anywhere;border:none;border-radius:0;caret-color:#1b61bf}
+@media(max-width:1050px){#paper{padding-left:44px}.modeSwitch button{padding:5px 8px}header button{padding-inline:6px}}
+@media(max-width:650px){.modeSwitch{margin-right:1px}.modeSwitch button{padding:4px 6px}#outline{display:none}}
+@media(max-width:460px){#type{display:none}#open{max-width:83px}}
+
+#feedback:empty{display:none}
+@media(max-width:480px){.logo span{display:none!important}#bar{gap:0}#open{max-width:80px}}

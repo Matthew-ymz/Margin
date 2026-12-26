@@ -1,0 +1,46 @@
+article .glossTitle{margin-bottom:.35em}
+.glossFold{margin:.1em 0 1.2em;border:1px solid var(--line);border-radius:9px;overflow:hidden}
+.glossFold>summary{cursor:pointer;color:var(--sub);font-size:13px;padding:7px 13px;background:var(--rail);user-select:none}
+.glossFold>summary:hover{color:var(--link)}
+article .glossFold>table{margin:0}
+article .glossFold>table th,article .glossFold>table td{border-width:0 1px 1px 0}
+article .glossFold>table td:first-child{min-width:8em}
+.termWord{cursor:pointer;text-decoration:underline dotted color-mix(in srgb,var(--link) 58%,transparent) 1.2px;text-underline-offset:.25em}
+.termFormula,.termFormula *{cursor:pointer}
+.termFormula:not(.display):hover,.termFormula:focus-visible{background:var(--wash);border-radius:4px}
+.termActive,.termRow.termActive{background:var(--select);border-radius:4px}
+#termTip{position:fixed;z-index:16;display:flex;flex-direction:column;gap:10px;background:var(--padBg);color:var(--ink);border:1px solid var(--line);width:min(380px,calc(100vw - 24px));border-radius:13px;box-shadow:0 8px 32px #162a4520,0 1px 5px #1428410b;max-height:min(385px,68vh);padding:13px 15px 8px;overflow:auto;overscroll-behavior:contain}
+.termTitle{display:flex;align-items:center;gap:8px;flex:none}
+.termTitle strong{font-size:15px;overflow-wrap:anywhere;flex:1;min-width:0;max-height:65px;overflow:auto}
+.termTitle>span{color:var(--sub);white-space:nowrap;font-size:11px}
+#termClose{padding:3px;color:var(--sub)}
+.termMeaning{font-size:14px;line-height:1.7;overflow-wrap:anywhere;overflow:auto;min-height:36px}
+.termMeaning .formula{color:var(--ink)}
+.termActions{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:2px;border-top:1px solid var(--line);padding-top:6px;flex:none}
+.termActions button,.symbolChoices button,#extractTerms{font-size:12px;font-weight:530;color:var(--link);padding:6px 7px}
+.termActions button:disabled{color:var(--sub);opacity:.7}
+.termActions #keepTerm,#extractTerms{background:var(--select)}
+#customMeaning{font-size:14px;padding:7px;resize:none}
+.symbolChoices{display:flex;flex:none;gap:4px;overflow:auto;padding-bottom:3px}
+.symbolChoices button{font-size:14px;background:var(--soft);color:var(--ink);min-width:31px;flex:none}
+.symbolChoices [aria-pressed=true]{background:var(--select);color:var(--link);box-shadow:inset 0 0 0 1px var(--link)}
+#toc{flex-basis:clamp(194px,17vw,256px)}
+.tocHead{gap:2px;padding-left:0}
+.tocHead button{font-size:13px;padding:5px 7px;color:var(--sub)}
+.tocHead button[aria-pressed=true]{background:var(--select);color:var(--link);font-weight:600}
+#termPane{display:flex;min-height:0;flex-direction:column;flex:1;gap:6px}
+#termFilter{border-radius:8px;border:1px solid var(--line);font-size:13px;background:var(--padBg);color:var(--ink);padding:7px 9px;min-width:0;width:100%}
+#termFilter:focus{outline:1px solid var(--link)}
+.indexBar,#termInfo,.termEmpty,#ignoredTerms,.termGroup{font-size:12px;line-height:1.6;color:var(--sub);padding-inline:6px;overflow-wrap:anywhere}
+.indexBar{display:flex;justify-content:space-between;align-items:center;min-height:28px;padding-right:0}
+#termInfo:empty{display:none}
+#extractTerms{padding:5px 8px}
+#termList{min-height:0;overflow:auto;overscroll-behavior:contain}
+.termRow{display:flex;width:100%;text-align:left;justify-content:space-between;white-space:normal;font-size:13px;line-height:1.55;gap:5px;padding:6px 8px;overflow-wrap:anywhere}
+.termRow span{min-width:0}
+.termRow>span{overflow:hidden;text-overflow:ellipsis}
+.termRow small{color:var(--sub);font-size:11px;max-width:56%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.termRow:hover,.termActions button:hover{background:var(--wash);color:var(--link)}
+.termGroup{font-weight:600;padding-block:9px 4px}
+#ignoredTerms{display:flex;align-items:center;gap:3px;border-top:1px solid var(--line);padding-top:6px}
+@media print{#termTip{display:none!important}.termWord{text-decoration:none}.termFormula{border:0}}

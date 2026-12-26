@@ -1,0 +1,18 @@
+# Build and test outputs
+.build/
+Margin.html
+
+# Release archives and checksums
+*.zip
+*.sha256
+
+# Local exports and audit outputs
+output/
+
+# Temporary working drafts created alongside manuscripts
+*.margin-*.md
+
+# macOS metadata
+.DS_Store
+._*
+__MACOSX/

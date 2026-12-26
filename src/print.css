@@ -1,0 +1,32 @@
+#printRoot{visibility:hidden;pointer-events:none;position:fixed;left:-9000px;top:0;width:671px;background:white;color:#1d242f;--line:#d6dce4;--soft:#f3f5f7;--link:#23559c;--page:white;--ink:#1d242f;--good:#246048;--sub:#47546a;color-scheme:light}
+#printRoot article{font:11.5pt/1.69 -apple-system,"PingFang SC",sans-serif;color:#202b37;letter-spacing:0;orphans:2;widows:2}
+#printRoot article h1{font-size:20pt}
+#printRoot article :is(h1,h2,h3,h4,h5,h6){break-after:avoid;page-break-after:avoid;line-height:1.42;color:#11253a}
+#printRoot article blockquote{color:#394b5c}
+#printRoot article img{display:block;max-width:100%;max-height:785px;height:auto;object-fit:contain;margin:0 auto}
+#printRoot article :is(.formula.display,.callout,img,.imageParagraph,.figure,tr,svg){break-inside:avoid;page-break-inside:avoid}
+#printRoot .imageParagraph{margin:9px 0;break-after:avoid;page-break-after:avoid}
+#printRoot article table{display:table;width:100%;overflow:visible;font-size:.86em;margin:.85em 0}
+#printRoot article :is(th,td){padding:5px 8px;min-width:0;overflow-wrap:anywhere}
+#printRoot .formula.display{padding:5px 1px;margin:9px 0;overflow:visible}
+#printRoot article pre{white-space:pre-wrap;overflow-wrap:anywhere;overflow:visible}
+#printRoot .katex-mathml,#printRoot .footLine button{display:none}
+#printRoot article .footJump{color:#204579}
+#printRoot article a{color:#214b7d}
+
+.pdfOutput{color-scheme:light;position:relative;overflow:hidden;width:595px;height:842px;margin:0;padding:0;background:white}
+.pdfOutput #printRoot{position:absolute;visibility:visible;top:46px;left:46px;width:503px}
+.pdfOutput #printRoot article{font-size:11.5px;width:503px;height:742px;column-width:503px;column-gap:92px;column-fill:auto;overflow:visible}
+.pdfOutput #printRoot article h1{font-size:20px}
+.pdfOutput #printRoot article h2{font-size:15px}
+.pdfOutput #printRoot article h3{font-size:13.5px}
+.pdfOutput #printRoot article img{max-height:555px}
+.pdfOutput #printRoot article pre{padding:9px 10px}
+.pdfOutput #printRoot :is(h1,h2,h3,h4){break-after:avoid-column}
+.pdfOutput #printRoot :is(img,.imageParagraph,.figure,.callout,.formula.display,svg,tr){break-inside:avoid-column}
+.pdfOutput #pageNumber{position:absolute;bottom:20px;left:46px;right:46px;text-align:right;font:10px Arial;color:#6f7c8c}
+
+.pdfOutput #printRoot .pdfLead,.pdfOutput #printRoot ol>li{break-inside:avoid-column}
+.pdfOutput #printRoot .pdfLead :is(h1,h2,h3,h4,h5,h6){margin-top:0}
+.pdfOutput #printRoot .pdfLead{margin-top:1em}
+.pdfOutput #printRoot .pdfLead:first-child{margin-top:0}

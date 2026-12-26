@@ -1,0 +1,14 @@
+.sourceMirror{position:fixed;top:0;left:0;white-space:pre-wrap;visibility:hidden;pointer-events:none;z-index:-50;margin:0;border:none;box-sizing:border-box}
+.formula,.formula .katex{line-height:normal;overflow-wrap:normal;word-break:normal;text-indent:0;letter-spacing:normal}
+.formula .katex{font-size:1.045em;text-rendering:auto}
+.formula.display{display:block;text-align:center;overflow-x:auto;overflow-y:hidden;padding:10px 3px;margin:.72em 0;background:none;font-size:1.025em}
+.formula .katex-display{margin:0;padding:.18em 0}
+.formula .katex-display>.katex{min-width:max-content}
+.formula .katex-display>.katex>.katex-html{min-width:max-content}
+.formula .katex .accent .accent-body{transform:translateY(-.065em)}
+.formula .katex .tag{color:inherit}
+.formula .katex .cjk_fallback{font-family:"PingFang SC","Hiragino Sans GB",sans-serif}
+.formula .katex-html{user-select:text}
+.formula .katex-mathml{user-select:none;-webkit-user-select:none}
+.formula .katex-error{white-space:pre-wrap;color:inherit!important}
+article table .formula .katex{font-size:1.03em}

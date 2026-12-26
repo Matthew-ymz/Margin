@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="color-scheme" content="light dark">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; font-src data:; form-action 'none'; base-uri 'none'">
+<title>Margin · 页边</title>
+<style>/*STYLES*/</style>
+</head>
+<body>
+<main id="work">
+  <section id="reader">
+    <header id="bar">
+      <div class="logo"><svg viewBox="0 0 32 32" width="31" height="31" fill="none"><rect width="32" height="32" rx="9" fill="#213859"/><path d="M7 23V9c4 0 6 .5 9 3 3-2.5 5-3 9-3v14c-4 0-6 .5-9 2.5-3-2-5-2.5-9-2.5Z" stroke="#fff" stroke-width="1.5" stroke-linejoin="round"/><path d="M16 12v13" stroke="#fff" stroke-width="1.5"/><path d="M20 7h3v11l-1.5-1.5L20 18Z" fill="#ffd472"/></svg><span>Margin</span></div>
+      <i class="sep"></i>
+      <button id="open" title="打开 Markdown 文件或审阅记录"><i data-i="folder"></i><span id="file"></span><i data-i="down"></i></button>
+      <div class="space"></div>
+      <div class="modeSwitch" aria-label="阅读和编辑模式"><button id="asPage" class="on" aria-pressed="true" title="切换到预览 ⌘E">预览</button><button id="asText" aria-pressed="false" title="编辑 Markdown 源码 ⌘E">源码</button></div>
+      <button id="openFind" title="查找 ⌘F" aria-label="查找"><i data-i="search"></i></button>
+      <button id="outline" title="目录与术语速查 ⌘Y" aria-label="目录与术语速查"><i data-i="list"></i></button>
+      <button id="type" title="阅读设置" aria-label="阅读设置">Aa</button>
+      <button id="undo" title="撤销上次应用" aria-label="撤销上次应用" hidden><i data-i="undo"></i></button>
+      <i class="sep secondary"></i>
+      <button id="save" title="导出文档或审阅记录"><i data-i="save"></i><span class="desktop">导出</span></button>
+      <button id="collapse" title="显示或隐藏侧栏" aria-label="显示或隐藏侧栏"><i data-i="side"></i></button>
+    </header>
+    <div id="externalBar" role="status" hidden></div>
+    <div id="finder" hidden><i data-i="search"></i><input id="findTerm" type="search" placeholder="查找文中的文字、符号或公式" aria-label="查找内容" autocomplete="off" spellcheck="false"><span id="hitCount"></span><button id="prevHit" title="上一个 ⇧↵" aria-label="上一个">↑</button><button id="nextHit" title="下一个 ↵" aria-label="下一个">↓</button><button id="endFind" aria-label="结束查找"><i data-i="x"></i></button></div>
+    <div id="readingDesk">
+    <div id="toc" hidden><div class="tocHead"><button id="tocChapters" aria-pressed="true">目录</button><button id="tocTerms" aria-pressed="false">术语与符号</button><span class="space"></span><button id="tocClose" aria-label="关闭速查栏"><i data-i="x"></i></button></div><div id="contents"></div>
+    <div id="termPane" hidden>
+      <input id="termFilter" aria-label="搜索术语或符号" type="search" placeholder="查术语、缩写或符号" autocomplete="off" spellcheck="false">
+      <div class="indexBar"><span id="termCount"></span><button id="extractTerms" hidden>AI 提取</button></div>
+      <div id="termInfo" role="status"></div>
+      <div id="termList"></div>
+      <label id="ignoredTerms" hidden><input type="checkbox" id="showIgnored">查看已忽略</label>
+    </div></div>
+    <section id="paper">
+      <div class="measure">
+        <div class="metadata" id="meta"></div>
+        <article id="article"></article>
+        <div id="gutter"></div><div id="markers"></div>
+      </div>
+    </section>
+    <section id="sourceArea" hidden>
+      <div class="codebar"><span id="sourceInfo"></span><span class="space"></span><button id="sourceLookup">查词</button><button id="sourceNote"><i data-i="plus"></i>批注选区或当前行</button></div>
+      <textarea id="sourceText" autocorrect="off" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Markdown 源码"></textarea>
+    </section>
+    </div>
+    <div id="status"></div>
+  </section>
+  <aside>
+    <nav id="tabs">
+      <button data-tab="talk">对话</button>
+      <button data-tab="notes">批注 <b id="count"></b></button>
+      <button data-tab="review">修订</button>
+      <div class="space"></div>
+      <button class="small" id="offline" title="本地演示说明"><i data-i="lock"></i>离线演示</button>
+      <button class="mobile" id="back" aria-label="回到正文"><i data-i="x"></i></button>
+    </nav>
+    <div id="panel"></div>
+    <footer id="bottom"></footer>
+  </aside>
+</main>
+<input type="file" accept=".md,.markdown,.mdown,.txt,.json" id="picker" hidden>
+<div id="pop" hidden></div>
+<div id="tools" hidden><button id="mark"><i data-i="note"></i>批注</button><button id="replace"><i data-i="pen"></i>替换</button><button id="lookupWord">查词</button><button id="quote"><i data-i="quote"></i>引用到对话</button></div>
+<dialog id="dialog"></dialog>
+<div id="toast" role="status" hidden></div>
+<script>/*VENDOR*/</script>
+<script>/*APP*/</script>
+</body></html>

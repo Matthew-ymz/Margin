@@ -1,0 +1,33 @@
+nativeReceive(sample)
+while(mac.lookup)await new Promise(r=>setTimeout(r,50))
+const check=(ok,msg)=>{if(!ok)throw Error(msg)}
+const old=doc.raw
+check($$('[data-pick]').length===3&&$$('[data-pick]').every(b=>b.checked),'initial selection')
+$('[data-pick="2"]').click()
+check($('#batch').textContent.includes('2')&&!prepare('batch','').text.includes(seeds[1][1]),'skip in request')
+showTab('notes')
+check(!$('#pickAll').checked&&$('#pickAll').indeterminate&&!$('[data-pick="2"]').checked,'selection shared')
+const proposals=new Map(doc.notes.filter(n=>!mac.skipped.has(n.id)).map(n=>[n.id,{source:'Codex',after:seeds[n.id-1][2]}]))
+await finishBatch(proposals,stamp())
+check(doc.rev===2&&doc.notes.length===1&&doc.notes[0].id===2&&$('[data-pick="2"]').checked,'unselected note retained, all selected next batch')
+check(mac.unread.length===2&&$$('.confirmEdit').length===2&&$$('article .editedText').length===2&&!doc.raw.includes('editedText'),'green changes')
+const output=doc.raw
+$('.confirmEdit').click()
+check(doc.raw===output&&mac.unread.length===1&&$$('.confirmEdit').length===1,'confirm one')
+showTab('review')
+$('.locate').click()
+await revertOne(mac.unread[0].id)
+check(mac.unread.length===0&&doc.raw===old.replace(seeds[0][0],seeds[0][2]),'revert one')
+await undoBatch(historyStack.at(-1))
+check(mac.unread.length===1&&doc.raw===output,'undo single rollback')
+$('#confirmAll').click()
+check(!mac.unread.length&&!$('#editStrip')&&doc.raw===output,'confirm all')
+nativeReceive(sample)
+const version=stamp()
+const expanded=doc.raw.replace(seeds[0][0],seeds[0][2]).replace('先看两只萤火虫','从两只萤火虫说起')
+const computed=await fileChanges(expanded,{version,provider:1},new Set([1]))
+await finishBatch(new Map(),version,computed)
+check(doc.raw===expanded&&!dialog.open&&mac.unread.length===2&&$$('.confirmEdit').length===2,'nonlocal changes automatically accepted')
+check(doc.notes.length===2,'skipped notes')
+$('#toast').hidden=true
+return 'Selection, confirm one or all, single revert, expanded changes pass'

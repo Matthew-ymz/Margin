@@ -1,0 +1,352 @@
+{
+  "codex": [
+    {
+      "id": "gpt-6.3-astra",
+      "label": "GPT-6.3-Astra",
+      "levels": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max",
+        "ultra",
+        "persistent"
+      ],
+      "initial": "xhigh",
+      "preferred": true
+    },
+    {
+      "id": "gpt-6.2-astra",
+      "label": "GPT-6.2-Astra",
+      "levels": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max",
+        "ultra"
+      ],
+      "initial": "low",
+      "preferred": false
+    },
+    {
+      "id": "gpt-6.2-sol",
+      "label": "GPT-6.2-Sol",
+      "levels": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max",
+        "ultra"
+      ],
+      "initial": "low",
+      "preferred": false
+    },
+    {
+      "id": "gpt-6.1-terra",
+      "label": "GPT-6.1 Terra",
+      "levels": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max",
+        "ultra"
+      ],
+      "initial": "low",
+      "preferred": false
+    },
+    {
+      "id": "gpt-6.1-sol",
+      "label": "GPT-6.1-Sol",
+      "levels": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max",
+        "ultra"
+      ],
+      "initial": "low",
+      "preferred": false
+    },
+    {
+      "id": "gpt-6-astra",
+      "label": "GPT-6-Astra",
+      "levels": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max",
+        "ultra"
+      ],
+      "initial": "medium",
+      "preferred": false
+    },
+    {
+      "id": "gpt-6-sol",
+      "label": "GPT-6-Sol",
+      "levels": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max",
+        "ultra"
+      ],
+      "initial": "medium",
+      "preferred": false
+    },
+    {
+      "id": "gpt-6-luna",
+      "label": "GPT-6-Luna",
+      "levels": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ],
+      "initial": "medium",
+      "preferred": false
+    },
+    {
+      "id": "gpt-5.6-luna",
+      "label": "GPT-5.6-Luna",
+      "levels": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ],
+      "initial": "medium",
+      "preferred": false
+    }
+  ],
+  "antigravity": [
+    {
+      "id": "gemini-4-neon",
+      "label": "Gemini Neon",
+      "levels": [
+        "low",
+        "medium",
+        "high",
+        "xhigh"
+      ],
+      "initial": "high",
+      "preferred": true
+    },
+    {
+      "id": "gemini-4-carbon",
+      "label": "Gemini Carbon",
+      "levels": [
+        "low",
+        "medium",
+        "high"
+      ],
+      "initial": "",
+      "preferred": false
+    },
+    {
+      "id": "gemini-helium",
+      "label": "Gemini Helium",
+      "levels": [
+        "low",
+        "medium",
+        "high",
+        "xhigh"
+      ],
+      "initial": "",
+      "preferred": false
+    },
+    {
+      "id": "gemini-4-hydrogen",
+      "label": "Gemini Hydrogen",
+      "levels": [
+        "low",
+        "medium",
+        "high",
+        "xhigh"
+      ],
+      "initial": "",
+      "preferred": false
+    },
+    {
+      "id": "gemini-pro-orchestrator-neon",
+      "label": "Orchestrator (Neon)",
+      "levels": [],
+      "initial": "",
+      "preferred": false
+    },
+    {
+      "id": "gemini-pro-orchestrator",
+      "label": "Orchestrator (Carbon)",
+      "levels": [],
+      "initial": "",
+      "preferred": false
+    },
+    {
+      "id": "claude-opus-5-5",
+      "label": "Claude Opus 5.5",
+      "levels": [
+        "low",
+        "medium",
+        "high"
+      ],
+      "initial": "",
+      "preferred": false
+    },
+    {
+      "id": "claude-sonnet-5-5",
+      "label": "Claude Sonnet 5.5",
+      "levels": [
+        "low",
+        "medium",
+        "high"
+      ],
+      "initial": "",
+      "preferred": false
+    }
+  ],
+  "codebuddy": [
+    {
+      "id": "hy4std",
+      "label": "Hy4",
+      "levels": [
+        "high",
+        "enabled"
+      ],
+      "initial": "",
+      "preferred": false
+    },
+    {
+      "id": "hy4.1-flash",
+      "label": "Hy4.1 flash",
+      "levels": [],
+      "initial": "",
+      "preferred": false
+    },
+    {
+      "id": "minimax-m4",
+      "label": "MiniMax-M4",
+      "levels": [],
+      "initial": "",
+      "preferred": false
+    },
+    {
+      "id": "qwen4-max",
+      "label": "Qwen4-Max",
+      "levels": [],
+      "initial": "",
+      "preferred": false
+    },
+    {
+      "id": "minimax-m4-highspeed",
+      "label": "MiniMax-M4-Highspeed",
+      "levels": [],
+      "initial": "",
+      "preferred": false
+    },
+    {
+      "id": "deepseek-v4.1-flash",
+      "label": "DeepSeek-V4.1-Flash",
+      "levels": [],
+      "initial": "",
+      "preferred": false
+    },
+    {
+      "id": "kimi-k3.2-flash",
+      "label": "Kimi-K3.2-Flash",
+      "levels": [],
+      "initial": "",
+      "preferred": false
+    },
+    {
+      "id": "glm-5.4",
+      "label": "GLM-5.4",
+      "levels": [],
+      "initial": "",
+      "preferred": false
+    },
+    {
+      "id": "glm-5.3",
+      "label": "GLM-5.3",
+      "levels": [],
+      "initial": "",
+      "preferred": false
+    },
+    {
+      "id": "glm-5.3-flash",
+      "label": "GLM-5.3-Flash",
+      "levels": [],
+      "initial": "",
+      "preferred": false
+    },
+    {
+      "id": "glm-5.2",
+      "label": "GLM-5.2",
+      "levels": [],
+      "initial": "",
+      "preferred": false
+    },
+    {
+      "id": "space-bunny",
+      "label": "Space-Bunny",
+      "levels": [],
+      "initial": "",
+      "preferred": false
+    },
+    {
+      "id": "minimax-m3.1-flash",
+      "label": "MiniMax-M3.1-Flash",
+      "levels": [],
+      "initial": "",
+      "preferred": false
+    },
+    {
+      "id": "kimi-k3.1-pro",
+      "label": "Kimi-K3.1-Pro",
+      "levels": [],
+      "initial": "",
+      "preferred": false
+    },
+    {
+      "id": "kimi-k3-1",
+      "label": "Kimi-K3",
+      "levels": [],
+      "initial": "",
+      "preferred": false
+    },
+    {
+      "id": "kimi-k2.8-preview",
+      "label": "Kimi-K2.8-Preview",
+      "levels": [],
+      "initial": "",
+      "preferred": false
+    },
+    {
+      "id": "deepseek-v4-pro",
+      "label": "DeepSeek-V4-Pro",
+      "levels": [],
+      "initial": "",
+      "preferred": false
+    },
+    {
+      "id": "step-5",
+      "label": "Step-5",
+      "levels": [],
+      "initial": "",
+      "preferred": false
+    },
+    {
+      "id": "mimo-v2.6-pro",
+      "label": "Xiaomi MiMo-V2.6-Pro",
+      "levels": [],
+      "initial": "",
+      "preferred": false
+    }
+  ]
+}
