@@ -19,25 +19,25 @@ function resetSession(saved){
  mac.model=Number.isInteger(saved?.model)&&modelNames[saved.model]?saved.model:0
 }
 function snapshotThread(){
- return {id:mac.thread,chat:doc.chat,who,model:mac.model,linked:mac.linked,choices:structuredClone(mac.choices),ref,draft,topic:mac.topic,error:mac.error,isolated:mac.isolated}
+ return {id:mac.thread,chat:doc.chat,who,model:mac.model,linked:mac.linked,choices:structuredClone(mac.choices),ref,draft,draftImages,draftFiles,topic:mac.topic,error:mac.error,isolated:mac.isolated}
 }
 function activateThread(id){
  if(mac.committing||mac.syncing)return
  const picked=mac.threads.find(t=>t.id===id)
  const old=snapshotThread()
  mac.threads=mac.threads.filter(t=>t.id!==id)
- if(mac.inflight||old.error||old.chat.length||old.ref||old.draft||Object.keys(old.linked).length)mac.threads.unshift(old)
+ if(mac.inflight||old.error||old.chat.length||old.ref||old.draft||old.draftFiles.length||chatHasImages(old.draftImages)||Object.keys(old.linked).length)mac.threads.unshift(old)
  mac.topic=picked?.topic||'';mac.thread=picked?.id||freshID();mac.linked=picked?.linked||{};mac.choices=structuredClone(picked?.choices||mac.choices);mac.done=''
  who=picked?.who??who;mac.model=picked?.model??mac.model
  mac.isolated=picked?.isolated??mac.isolated
- draft=picked?.draft||'';ref=picked?.ref||'';doc.chat=picked?.chat||[];mac.error=picked?.error||''
+ draft=picked?.draft||'';draftImages=picked?.draftImages||[];draftFiles=picked?.draftFiles||[];ref=picked?.ref||'';doc.chat=picked?.chat||[];mac.error=picked?.error||''
  // Undoing an edit should never switch the active conversation.
  for(const item of historyStack)item.before.chat=doc.chat
  if(dialog.open)dialog.close()
  pop.hidden=true;showTab('talk');panel.scrollTop=panel.scrollHeight;$('#prompt').focus();checkpoint()
 }
 function sessionList(){
- const items=mac.threads.map((s,i)=>`<button data-prior="${i}">${avatar(s.who)}<span>${esc(clip(s.chat.find(m=>m.from===-1)?.text||s.draft||s.topic||'未命名会话',35))}</span><small class="threadState"></small>${icon('arrow')}</button>`).join('')
+ const items=mac.threads.map((s,i)=>`<button data-prior="${i}">${avatar(s.who)}<span>${esc(clip(s.chat.find(m=>m.from===-1&&m.text)?.text||s.draft||s.topic||(s.draftFiles?.[0]?.name||s.chat.find(m=>m.files?.length)?.files[0]?.name||(s.draftImages?.length||s.chat.some(hasAttachments)?'图片消息':'未命名会话')),35))}</span><small class="threadState"></small>${icon('arrow')}</button>`).join('')
  modal('文档会话',`<div class="historyList">${items||'<p>还没有其他会话。</p>'}</div>`,`<button id="ok" class="primary">${icon('plus')}新会话</button>`)
  updateHistoryStatus()
  $('#ok').onclick=()=>activateThread()
@@ -129,9 +129,13 @@ function nativeSettings(){
 function contextOptions(){
  if(needsProject())return nativeSettings()
  const p=activeProject()
- const preview=prepare(pendingNotes().length?'batch':'question',draft)
+ const preview=prepare(pendingNotes().length&&!hasChatMaterial()?'batch':'question',draft)
+ const refs=selectedPending().reduce((sum,n)=>sum+(n.attachments?.length||0),0)
  modal('共享上下文',`<div class="projectInfo"><strong>${esc(p?.name||'独立会话')} · ${esc(doc.name)}</strong>
- <p>${p?'助手直接读取完整文稿。发给 Orca 的消息只列文件位置和本轮要求。':'独立会话会发送完整正文。'}</p></div>
+ <p>${p?'助手直接读取完整文稿。发给 Orca 的消息只列文件位置和本轮要求。':'独立会话会发送完整正文。'}</p>
+ ${draftFiles.length?'<p>本轮文件　'+draftFiles.map(f=>esc(f.name)).join('、')+'</p>':''}
+ ${draftImages.length?'<p>本条聊天消息将附上 '+draftImages.length+' 张图片。</p>':''}
+ ${refs?'<p>统一处理将带上已勾选批注的 '+refs+' 张参考图，不会附带聊天文件或图片。</p>':''}</div>
  <div class="row"><strong>文档约定</strong><span class="space"></span><button id="addPin">${icon('plus')}添加</button></div>
  <div id="pins">${doc.pins.map((s,i)=>`<div class="row rule"><span>${esc(s)}</span><button data-remove="${i}" aria-label="删除约定">${icon('x')}</button></div>`).join('')}</div>
  <details class="outgoing"><summary>查看本轮要求</summary><textarea class="mono" readonly rows="8">${esc(preview.text)}</textarea></details>`,
@@ -145,12 +149,14 @@ function contextOptions(){
  }
 }
 function nativeSend(){
- if(!draft.trim()||mac.committing||mac.syncing)return
+ if(chatImports.has(draftImages))return toast('附件正在添加，请稍后发送。')
+ if((!draft.trim()&&!draftImages.length&&!draftFiles.length)||mac.committing||mac.syncing)return
  if(mac.inflight?.next)return toast('已有一条消息在排队，当前输入已保留。')
  if(mac.inflight?.canceled)return toast('正在停止，请稍后发送。')
  if(mac.remote)return syncExternal().then(ok=>{if(ok)return nativeSend()})
  if(mac.lookup)return toast('正在匹配项目，请稍后发送。')
  if(!connected())return nativeSettings()
+ if(draftImages.length&&!activeProject()&&agents[who]!=='codex')return toast('当前独立助手无法接收图片。请切换到 Codex 或 Orca 项目，图文已保留。')
  const req=prepare('question',draft)
  if(req.blocked)return toast('本轮内容过长，无法完整发送。请在 Orca 项目中打开文稿。')
 

@@ -5,7 +5,7 @@ mkdir -p .build/AppIcon.iconset
 app="$PWD/.build/Margin.app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 node src/build.js --mac
-cp .build/Margin.html "$app/Contents/Resources/"
+cp .build/Margin.html .build/NoteIndex.js "$app/Contents/Resources/"
 cp LICENSE "$app/Contents/Resources/LICENSE.txt"
 cp THIRD_PARTY_NOTICES.md "$app/Contents/Resources/"
 cp src/vendor/fonts/OFL.txt "$app/Contents/Resources/KaTeX-Fonts-OFL.txt"

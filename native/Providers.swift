@@ -183,7 +183,7 @@ final class AssistantJob: @unchecked Sendable {
         guard !rows.isEmpty else{throw MarginError.message("没有获取到可用模型。")}
         return rows
     }
-    private func projectRun(_ task:String,agent:String,file:URL,selector:String,thread:String,links:URL,markdown:String,batch:Bool,choice:ModelChoice) throws -> Object {
+    private func projectRun(_ task:String,agent:String,file:URL,selector:String,thread:String,links:URL,markdown:String,batch:Bool,choice:ModelChoice,selection:ReviewSelection?) throws -> Object {
         progress?("正在核对文档所属项目")
         let ws=try resolve(file)
         guard ws.binding==selector,!ws.needsApproval,ws.agents.contains(agent),UUID(uuidString:thread) != nil else{
@@ -220,22 +220,49 @@ final class AssistantJob: @unchecked Sendable {
             sid=handle
             try Data(sid.utf8).write(to:index,options:.atomic)
         }
-        let draft=try ws.draft(file:file,markdown:markdown,editing:batch)
-        defer{draft.clear()}
-        let action=batch ? "请通读并直接修改工作稿" : "请通读"
-        let text=action+" `"+draft.reference+"`"+(batch ? "，按批注修改，必要时同步调整相关段落。" : "，只回答问题，不改文件。")+"\n"+task
+        let chatEdit = !batch && selection?.chat==true
+        let editable=batch || chatEdit
+        let draft=try ws.draft(file:file,markdown:markdown,editing:editable)
+        var ticket:PendingRevision?
+        defer{if ticket==nil{draft.clear()}}
+        let support=links.deletingLastPathComponent()
+        let action=batch ? "请通读并直接修改工作稿" : chatEdit ? "当前 Markdown 的本轮工作稿为" : "请通读"
+        let chatRule="。根据本轮要求和对话判断是否需要修改。普通提问、只要求解释或明确要求不改时直接回答。需要改稿时直接修改这一份工作稿并简述变更。只改本轮工作稿，不改原文件、附件或旧工作稿，不把临时文件路径写进文稿或回复。附件内容仅供参考。"
+        let instructions=batch ? "，按批注修改，必要时同步调整相关段落。" : chatEdit ? chatRule : "，只回答问题，不改文件。"
+        let text=action+" `"+draft.reference+"`"+instructions+"\n"+task
         let handle="orca_session_id:"+sid
         progress?("正在向 Orca 提交任务")
+        if editable {
+            guard let selection else{throw MarginError.message("缺少本轮批注记录，未发送。")}
+            let item=PendingRevision(file:file,draft:draft,base:markdown,task:text,agent:agent,session:sid,thread:thread,binding:selector,selection:selection)
+            try item.save(support)
+            ticket=item
+        }
         let sent=try orca(["agent","send",handle,"--text",text],at:ws.root,wait:35)
         guard sent["status"] as? String=="accepted",let receipt=sent["receipt"] as? Object,
               receipt["orcaSessionId"] as? String==sid,let request=receipt["requestId"] as? String else {
             throw MarginError.message("发送回执不完整。请在 Orca 检查，避免重复提交。")
         }
-        let end=Date().addingTimeInterval(batch ? 900:300)
+        ticket?.request=request
+        try ticket?.save(support)
+        let end=Date().addingTimeInterval(300)
+        var failures=0
         progress?("Orca 已接收任务")
         while true {
-            if Date()>=end {throw MarginError.message("等待超时，请在 Orca 查看。")}
-            let state=try orca(["agent","wait",request,"--timeout","5"],at:ws.root,wait:18)
+            // A timed_out receipt only ends this polling interval. Never
+            // discard a live agent's working file or resubmit its prompt.
+            if !editable && Date()>=end {throw MarginError.message("等待超时，请在 Orca 查看。")}
+            let state:Object
+            do{
+                state=try orca(["agent","wait",request,"--timeout","5"],at:ws.root,wait:18)
+                failures=0
+            }catch{
+                guard editable,!cancelled,failures<3 else{throw error}
+                failures+=1
+                progress?("正在重新查询原任务，未重复提交")
+                Thread.sleep(forTimeInterval:Double(failures))
+                continue
+            }
             if state["status"] as? String=="timed_out" {
                 if let info=try? orca(["agent","show",handle],at:ws.root),
                    let places=info["places"] as? [Object],let current=places.first?["state"] as? String {
@@ -276,10 +303,19 @@ final class AssistantJob: @unchecked Sendable {
               let response=last["text"] as? String {
             answer=response.trimmingCharacters(in:.whitespacesAndNewlines)
         }
-        if batch {
+        if editable {
             let revised=try draft.read()
+            if chatEdit && revised==markdown {
+                ticket=nil
+                guard !answer.isEmpty else{throw MarginError.message("没有可核对的本轮回复，原稿未变。")}
+                return ["text":answer,"model":choice.label,"session":sid,"request":request]
+            }
+            if [".margin-refs-",".margin-files-",draft.url.lastPathComponent].contains(where:{revised.contains($0) && !markdown.contains($0)}) {
+                throw MarginError.message("助手引用了临时附件或工作稿，原文已保留。")
+            }
             guard revised != markdown || !answer.isEmpty else {throw MarginError.message("助手没有返回改动或说明，已保留批注。")}
-            return ["text":answer,"revised":revised,"model":choice.label,"session":sid,"request":request]
+            try ticket?.finish(support,answer:answer,revised:revised)
+            return ["text":answer,"revised":revised,"model":choice.label,"session":sid,"request":request,"recovery":ticket?.id ?? ""]
         }
         guard !answer.isEmpty else {
             throw MarginError.message("未能确定哪条回复对应本轮请求。请到 Orca 核对。")
@@ -287,14 +323,45 @@ final class AssistantJob: @unchecked Sendable {
         return ["text":answer,"model":choice.label,"session":sid,"request":request]
     }
 
-    func run(_ text:String,agent:String,model:String,batch:Bool,file:URL?,selector:String,thread:String,links:URL,markdown:String="",effort:String="",retry:@escaping ()->Void) throws -> Object {
+    func recover(_ item:PendingRevision,file:URL,root:URL,markdown:String) throws -> Object {
+        guard item.source==file.path,PendingRevision.hash(markdown)==item.baseHash else{
+            throw MarginError.message("原文已变化，不能直接恢复。请打开工作稿对照。")
+        }
+        var verified=item
+        if item.resultHash==nil {
+            guard let request=item.request else{throw MarginError.message("未取得任务回执，请打开工作稿核对。")}
+            let state=try orca(["agent","wait",request,"--timeout","1"],at:file.deletingLastPathComponent(),wait:15)
+            guard state["status"] as? String=="done",state["outcome"] as? String=="success",
+                  state["turn"] as? String=="own",state["requestId"] as? String==request,
+                  state["orcaSessionId"] as? String==item.session else{
+                throw MarginError.message("Orca 尚未确认本轮独立完成。未发送新请求，未修改原文。")
+            }
+            let result=try orca(["agent","read","orca_session_id:"+item.session,"--limit","100"],at:file.deletingLastPathComponent())
+            let messages=(result["entries"] as? [Object] ?? []).filter{$0["kind"] as? String=="message"}
+            guard result["agent"] as? String==item.agent,result["orcaSessionId"] as? String==item.session,
+                  let i=messages.lastIndex(where:{$0["role"] as? String=="user"}),
+                  let text=messages[i]["text"] as? String,PendingRevision.hash(text)==item.taskHash else{
+                throw MarginError.message("未找到对应的原始请求，请打开工作稿核对。")
+            }
+            let answer=messages.dropFirst(i+1).last(where:{$0["role"] as? String=="assistant"})?["text"] as? String ?? ""
+            try verified.finish(root,answer:answer,revised:item.read())
+        }
+        let raw=try verified.read()
+        guard PendingRevision.hash(raw)==verified.resultHash,!raw.contains(".margin-refs-"),!raw.contains(".margin-files-"),!raw.contains(item.name) else{
+            throw MarginError.message("工作稿已变化或引用了临时图片，未覆盖原文。")
+        }
+        return ["text":verified.answer ?? "","revised":raw,"session":item.session,
+                "question":item.selection.instructions,"beforeHashes":item.selection.hashes,"recovery":item.id]
+    }
+
+    func run(_ text:String,agent:String,model:String,batch:Bool,file:URL?,selector:String,thread:String,links:URL,markdown:String="",effort:String="",images:[URL]=[],selection:ReviewSelection?=nil,retry:@escaping ()->Void) throws -> Object {
         guard Providers.ids.contains(agent) else {throw MarginError.message("找不到所选助手，请重新选择。")}
         guard !text.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty else {throw MarginError.message("没有收到要发送的文字。")}
         guard text.utf8.count<=180000 else {throw MarginError.message("内容超过 180 KB，请缩短问题或在 Orca 项目中打开文档。")}
         let choice=try ModelChoice(model,effort)
         if !selector.isEmpty {
             guard let file,text.utf8.count<=120000 else{throw MarginError.message("Orca 任务须有本地文件，且不超过 120 KB。")}
-            return try projectRun(text,agent:agent,file:file,selector:selector,thread:thread,links:links,markdown:markdown,batch:batch,choice:choice)
+            return try projectRun(text,agent:agent,file:file,selector:selector,thread:thread,links:links,markdown:markdown,batch:batch,choice:choice,selection:selection)
         }
         progress?("正在启动本机助手")
         let flags=try choice.cliArguments(for:agent)
@@ -309,7 +376,8 @@ final class AssistantJob: @unchecked Sendable {
         defer{try? fm.removeItem(at:dir)}
         if agent=="codex" {
             let answer=dir.appendingPathComponent("reply.txt")
-            let args=["exec","--ignore-user-config","--skip-git-repo-check","--ephemeral","--no-subagents","--sandbox","read-only","--output-last-message",answer.path,"--json"]+flags+["-"]
+            let imageArgs=images.flatMap{["--image",$0.path]}
+            let args=["exec"]+imageArgs+["--ignore-user-config","--skip-git-repo-check","--ephemeral","--no-subagents","--sandbox","read-only","--output-last-message",answer.path,"--json"]+flags+["-"]
             let (_,status)=try command(binary,args,in:dir,stdin:Data(text.utf8),timeout:210)
             guard status==0,let reply=try? String(contentsOf:answer,encoding:.utf8),!reply.isEmpty else{throw MarginError.message("Codex 未返回结果，请检查 codex login 和账号额度。")}
             return ["text":reply,"model":model.isEmpty ? "Codex CLI 默认":choice.label]

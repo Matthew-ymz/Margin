@@ -1,0 +1,46 @@
+#sidebarDivider{position:absolute;inset:0 auto 0 -6px;z-index:5;width:11px;cursor:col-resize;touch-action:none;user-select:none;-webkit-user-select:none}
+#sidebarDivider:before,#sidebarDivider:after{content:"";position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);border-radius:4px;transition:background .12s}
+#sidebarDivider:before{width:2px;height:100%}
+#sidebarDivider:after{height:34px;width:4px;background:color-mix(in srgb,var(--sub) 48%,var(--rail));box-shadow:0 0 0 2px var(--rail)}
+#sidebarDivider:is(:hover,:focus-visible):before,.resizingSidebar #sidebarDivider:before{background:color-mix(in srgb,var(--link) 65%,var(--line))}
+#sidebarDivider:is(:hover,:focus-visible):after,.resizingSidebar #sidebarDivider:after{background:var(--link)}
+#sidebarDivider:focus-visible{outline:none}
+body.resizingSidebar,body.resizingSidebar *{cursor:col-resize!important;user-select:none!important;-webkit-user-select:none!important}
+@media(min-width:781px){
+ #work #sidebar{flex:none;container:sidebar / inline-size}
+ #reader{container:reader / inline-size}
+ #bottom{max-height:65vh;overflow:auto}
+ #send{flex:none}
+ #flow .answer,#flow .bubble{min-width:0}
+ #flow .rich pre,#flow .rich table{max-width:100%;overflow-x:auto;display:block}
+ #flow .rich img{max-width:100%}
+}
+@media(max-width:780px){#sidebarDivider{display:none}#work #sidebar{width:100%}}
+@container reader (max-width:860px){
+ #bar{padding:0 10px;gap:0}
+ .logo span,#save .desktop,#bar .secondary,#noteLinks span{display:none}
+ #noteLinks{margin-right:3px}
+ #bar button{padding-inline:6px}
+ #paper{padding-inline:44px}
+ #status{padding:0 10px}
+}
+@container reader (max-width:550px){
+ .logo,#bar .sep{display:none}
+ .modeSwitch{margin-right:2px}
+ #bar button{padding-inline:5px}
+ #paper,#toc:not([hidden])+#paper{padding-inline:36px}
+ #paper .marker{right:-29px}
+ #paper .addHere{left:-29px!important}
+ #status{font-size:11px}
+ #editStrip button{padding-inline:4px}
+}
+@container sidebar (max-width:370px){
+ #sidebar #tabs{gap:12px;padding:0 13px}
+ #panel,#bottom{padding-inline:12px}
+ #engine .engineName{display:none}
+ .composer{padding-inline:9px}
+ .queue{padding-inline:10px}
+ #workspace{font-size:12px}
+ .message{overflow-wrap:anywhere}
+ .running.live{padding-inline:9px}
+}

@@ -9,6 +9,8 @@ function conversation(id){
  return {
   chat:doc.chat,linked:mac.linked,
   get draft(){return draft},set draft(s){draft=s},
+  get draftImages(){return draftImages},set draftImages(pics){draftImages=pics},
+  get draftFiles(){return draftFiles},set draftFiles(files){draftFiles=files},
   get ref(){return ref},set ref(s){ref=s},
   set error(s){mac.error=s}
  }
@@ -37,14 +39,14 @@ function sendState(){
  button.classList.toggle('enqueue',!!busy)
  button.innerHTML=busy?(busy.next?'已排队':'排队'):icon('send')
  button.title=title;button.setAttribute('aria-label',title)
- button.disabled=!!busy?.next||!!busy?.canceled||mac.lookup||!draft.trim()
- $('#prompt').placeholder=busy?(busy.next?'继续写，草稿会保留…':'写下一条，回车排队发送…'):'提问，或选中文字引用到对话…'
+ button.disabled=!!busy?.next||!!busy?.canceled||mac.lookup||chatImports.has(draftImages)||(!draft.trim()&&!draftImages.length&&!draftFiles.length)
+ $('#prompt').placeholder=busy?(busy.next?'继续写，草稿会保留…':'写下一条，回车排队发送…'):(hasChatMaterial()?'输入问题或改稿要求，也可以直接发送附件…':'提问、改稿，或拖入文件和截图…')
 }
 function restoreQuestion(t,i){
  const m=t.chat[i]
  if(!m)return
- if(!t.draft&&!t.ref){
-  t.chat.splice(i,1);t.draft=m.text;t.ref=m.ref||''
+ if(!t.draft&&!t.ref&&!t.draftFiles?.length&&!chatHasImages(t.draftImages||[])){
+  t.chat.splice(i,1);t.draft=m.text;t.ref=m.ref||'';t.draftImages=m.attachments?.slice()||[];t.draftFiles=m.files?.slice()||[]
  }else{
   delete m.waiting;m.failed=true
  }
@@ -62,7 +64,7 @@ function messageActions(){
    if(queued){
     if(mac.inflight?.next?.nonce!==m.waiting)return
     mac.inflight.next=null
-   }else if(draft||ref)return toast('请先保留当前输入框中的内容。')
+   }else if(draft||ref||hasChatMaterial())return toast('请先保留当前输入框中的内容。')
    restoreQuestion(conversation(mac.thread),i)
    refreshSidebar();$('#prompt').focus()
   }
@@ -75,30 +77,48 @@ function refreshSidebar(scroll=false){
  renderPanel()
  panel.scrollTop=tab==='talk'&&(scroll||atEnd)?panel.scrollHeight:y
 }
-function batchBusy(){return !!(mac.batch||mac.inflight)}
+function batchBusy(){return !!(mac.batch||mac.inflight||mac.recovering)}
 function nativeRun(mode,text){
  const batch=mode==='batch',prior=mac.inflight
- if(mac.committing||mac.syncing||(batch&&batchBusy())||prior?.next||prior?.canceled)return
+ if(mac.recovering||mac.committing||mac.syncing||(batch&&batchBusy())||prior?.next||prior?.canceled)return
+ const keepChat=batch&&hasChatMaterial()
  const req={mode,text,nonce:freshID(),key:mac.key,thread:mac.thread,...selectedModel(),provider:who,
-            label:choiceLabel(),isolated:mac.isolated,workspace:activeProject()?.selector||'',raw:doc.raw,question:draft.trim(),quote:ref}
- if(batch){
+            label:choiceLabel(),isolated:mac.isolated,workspace:activeProject()?.selector||'',raw:doc.raw,question:keepChat?'':draft.trim(),quote:ref}
+ req.editChat=!batch&&chatCanEdit()
+ if(batch||req.editChat){
   req.base=structuredClone(doc);req.version=stamp()
+  req.target=new Set();req.selected=new Set()
+ }
+ if(batch){
   req.selected=new Set(ordered().filter(n=>!n.detached&&!mac.skipped.has(n.id)).map(n=>n.id))
   const pending=selectedPending()
   req.target=new Set(pending.map(n=>n.id));req.count=req.target.size
   req.regionNotes=pending.filter(n=>n.region)
-  req.regionPaths=[...new Set(req.regionNotes.map(n=>n.region.path).filter(Boolean))]
+  req.references=pending.filter(hasAttachments).map(n=>({id:n.id,attachments:[...n.attachments]}))
+  if(req.workspace){
+   req.pictures=imageEntries(req.base.raw)
+   req.imagePaths=noteImagePaths(pending,req.pictures)
+  }
   if(!mac.topic)mac.topic='批注 · '+(pending[0]?.body||doc.name)
   mac.skipped.clear()
  }else{
   const m={from:-1,text:req.question,ref}
+  if(draftImages.length){
+   req.chatImages=draftImages.slice()
+   m.attachments=req.chatImages
+  }
+  if(draftFiles.length){
+   req.files=draftFiles.slice()
+   m.files=req.files
+  }
+  draftFiles=[];draftImages=[]
   if(prior){
    prior.next=req;m.waiting=req.nonce
   }
   doc.chat.push(m)
   ref=''
  }
- draft=''
+ if(!keepChat)draft=''
  if(prior){
   refreshSidebar(true);$('#prompt')?.focus();checkpoint()
   return
@@ -117,7 +137,7 @@ async function runJob(req){
  }else updateHistoryStatus()
  let succeeded=false
  try{
-  if(!await flushDocument(batch))throw Error(mac.remote?'请先迁移外部修改。':'请先确认文稿可以保存。')
+  if(!await flushDocument(batch||req.editChat))throw Error(mac.remote?'请先迁移外部修改。':'请先确认文稿可以保存。')
   if(req.canceled||mac.key!==key)throw Error('本轮已停止。')
   if(!workspace&&!req.isolated&&!doc.sample){
    // Orca may have reopened or gained a workspace while this tab stayed open.
@@ -126,8 +146,12 @@ async function runJob(req){
   }
   if(!workspace&&new TextEncoder().encode(req.text).length>180000)throw Error('本轮内容过长，请缩短问题。')
   let askText=req.text
+  if(req.editChat&&!workspace)askText+=localEditInstructions(nonce)
+  if(req.imagePaths?.size){
+   const paths=[...new Set(req.imagePaths.values())]
+   req.beforeHashes=await bridge('imageHash',{paths,backup:true}).catch(()=>({}))
+  }
   if(batch&&workspace&&req.regionNotes?.length){
-   if(req.regionPaths?.length)req.beforeHashes=await bridge('imageHash',{paths:req.regionPaths,backup:true}).catch(()=>({}))
    const refs=await createRegionRefs(req.regionNotes)
    if(refs.length){
     req.tempRegionRefs=refs.map(r=>r.refPath)
@@ -135,16 +159,31 @@ async function runJob(req){
      refs.map(r=>'- '+r.path+' -> '+r.refPath+'（含批注 '+r.ids.map(id=>'#'+id).join('、')+'）').join('\n')
    }
   }
-  const res=await bridge('ask',{text:askText,markdown:workspace?req.raw:'',nonce,model:req.model,
+  if(req.canceled||mac.key!==key)throw Error('本轮已停止。')
+  const selection=batch||req.editChat?{version:req.version,targets:[...req.target],question:req.question,beforeHashes:req.beforeHashes||{}}:{}
+  let res=await bridge('ask',{...selection,editChat:req.editChat,files:req.files||[],references:req.references||[],chatImages:req.chatImages||[],text:askText,markdown:workspace?req.raw:'',nonce,model:req.model,
                                 effort:req.effort,batch,workspace,thread,agent:agents[provider]})
   if(req.canceled||mac.key!==key)throw Error('本轮已停止。')
   const t=conversation(thread)
   if(workspace&&res.session)t.linked[linkKey(workspace,sessionKey(provider,req))]=res.session
-  if(batch)await applyReply(req,res)
+  if(batch){
+   await applyReply(req,res)
+   await acknowledgeRevision(res.recovery)
+  }
   else{
-   const i=req.next?t.chat.findIndex(m=>m.waiting===req.next.nonce):-1
-   t.chat.splice(i<0?t.chat.length:i,0,{from:provider,text:res.text.trim(),model:req.label||res.model||req.model})
-   if(req.next&&!workspace&&!req.next.workspace&&req.next.provider===provider)req.next.text+='\n上一条回复：'+res.text.trim()
+   if(req.editChat&&!workspace)res=localChatResult(req,res)
+   let change
+   try{change=await commitChatChanges(req,res)}
+   catch(e){
+    if(key===mac.key&&!req.canceled){
+     appendChatAnswer(req,res,null,true)
+     req.answered=true
+    }
+    throw e
+   }
+   appendChatAnswer(req,res,change)
+   req.answered=true
+   await acknowledgeRevision(res.recovery)
   }
   mac.lastRun={model:res.model,effort:req.effort,tokens:res.tokens,tools:res.tools,streamBytes:res.streamBytes}
   succeeded=true
@@ -154,9 +193,11 @@ async function runJob(req){
   if(key!==mac.key)return
   const t=conversation(thread)
   t.error=req.canceled?(workspace?'已停止等待，Orca 中的任务可能仍在运行。':'本轮已停止。'):issue(e)
-  if(!batch)restoreQuestion(t,t.chat.length-(req.next?2:1))
+  if(!batch){
+   if(!req.answered)restoreQuestion(t,t.chat.length-(req.next?2:1))
+  }
   else if(req.question){
-   if(!t.draft)t.draft=req.question
+   if(!t.draft&&!t.draftFiles?.length&&!chatHasImages(t.draftImages||[]))t.draft=req.question
    else t.chat.push({from:-1,text:req.question,failed:true})
   }
  }finally{
@@ -165,6 +206,7 @@ async function runJob(req){
    const t=conversation(thread)
    mac.jobs.delete(thread)
    if(thread!==mac.thread)t.fresh=true
+   if((batch||req.editChat)&&workspace&&!succeeded)await refreshRecoveries()
    const next=req.next
    if(next){
     const i=t.chat.findIndex(m=>m.waiting===next.nonce)

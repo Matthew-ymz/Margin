@@ -6,7 +6,7 @@
 
 <p>
   <img src="https://img.shields.io/badge/macOS-14%2B%20Apple%20Silicon-000000?style=flat-square&logo=apple&logoColor=white" alt="macOS 14+ Apple Silicon">
-  <img src="https://img.shields.io/badge/Version-0.9.0-213859?style=flat-square" alt="Version 0.9.0">
+  <img src="https://img.shields.io/badge/Version-0.13.0-213859?style=flat-square" alt="Version 0.13.0">
   <img src="https://img.shields.io/badge/Powered%20by-Orca-0A66C2?style=flat-square" alt="Powered by Orca">
   <img src="https://img.shields.io/badge/AI%20Agents-Antigravity%20%7C%20Codex%20%7C%20CodeBuddy-5B5FC7?style=flat-square" alt="Supported AI Agents">
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-PolyForm%20Strict%201.0.0-D97706?style=flat-square" alt="PolyForm Strict License 1.0.0"></a>
@@ -81,6 +81,21 @@
 - 点击顶部文件名查看最近 30 条路径，点文件夹图标在访达中定位；同名文档自动标注父目录。重复打开同一路径会回到已有标签。
 - 菜单“文件 → 最近打开”可清除路径记录（不删文件）。未指定文件启动时自动恢复最近一份可用文稿。
 
+### 聊天附件和直接改稿
+
+- 点击发送键旁的回形针，或把文件拖到聊天输入框。在访达中复制文件后也可按 **⌘V**。把 Markdown 拖到正文区仍会打开文档。点击历史消息里文件旁的 **＋**，可在新消息中再次附上。
+- 支持 PDF、Word、Markdown、PowerPoint、Keynote、Excel、Pages、Numbers、OpenDocument、TXT、CSV、JSON、LaTeX、BibTeX、EPUB 等格式。每条消息最多 8 个文件，每个最多 64 MB，文件合计最多 96 MB。图片另计。
+- 可以直接在聊天中说“按附件的方法重写第二段”。助手结合对话判断是否改稿。只想讨论时，可写“只回答，不要修改”。改动会写回当前 Markdown，标为绿色。点回复下方的 **查看改动** 可以定位和撤回。正文没有变化时不会增加版本号。
+- 项目助手在同目录的工作稿中修改。Margin 比对前后版本，保留批注并备份原稿。改到相同位置时会停止写回，保留现有内容。独立会话通过精确匹配原文的替换建议改稿，定位不唯一时不会应用。
+- 附件按文档保存本机快照。Orca 项目助手和独立 Codex 使用本轮的临时副本，其他独立助手接收本机提取的文字，受 180 KB 输入上限约束。PDF 使用 PDFKit，办公文档使用 macOS 自带的元数据导入器。扫描件、加密文档、嵌入图表和复杂排版可能无法完整提取。能否读取原格式取决于所选助手和权限。
+- 导出的审阅记录包含当前会话中已发送的附件，整份记录限 24 MB。Markdown 和 PDF 导出不包含聊天附件。文件不会随普通提问重复发送，批注也不会自动携带聊天框里的文件。
+
+### 关联笔记、侧栏和截图
+
+- 单击本地 Markdown 链接在同一窗口打开笔记。标题锚点和行号可定位原文。工具栏和文末的 **关联笔记** 列出正向、反向、相互引用和相关建议。搜索标题或文件名，点击复制图标可取得 Markdown 引用。
+- 左右拖动分隔线调整侧栏宽度，双击恢复默认。聊天框、批注和框选区域支持粘贴或拖入参考图。每条最多 8 张，本轮图片合计最多 48 MB。脚本和数据文件不会出现在关联笔记中。
+- 项目任务中断时保留工作稿。重新打开原文后点 **检查工作稿 → 核对并写回**，只核对原请求，不重新发送。原文或批注版本变化时请手动对照。
+
 ### ⚡ 等待回复时继续操作
 - 等待助手响应期间，仍可切换历史会话、调整模型与推理档位、修改文档约定、继续添加批注或编辑源码（新配置从下次提交生效）。
 - 按 **⌘N** 在同一文档里另开并行会话，点时钟按钮查看进行中的任务与新结果；停止等待仅作用于当前会话。
@@ -107,14 +122,14 @@
 - 不同位置的改动可自动合并；同一位置冲突时由你选择保留哪一份，另一份自动存入本机备份。
 
 ### 🐳 基于 Orca 审稿、项目匹配与配图
-- 批量处理时，Margin 将包含未保存编辑的完整 Markdown 写入文稿同目录临时工作稿（保留相对路径），由 Orca 助手直接修改；Margin 校验本地改动与配图可读性后备份并写回原稿，结束时清理工作稿。问答默认只读。
+- 批量处理时，Margin 将包含未保存编辑的完整 Markdown 写入文稿同目录临时工作稿（保留相对路径），由 Orca 助手直接修改；Margin 校验本地改动与配图可读性后备份并写回原稿，正文与审阅状态都已保存后清理工作稿。
 - **图片局部批注与原图复制**：点击正文中的图片打开大图查看器，默认支持缩放预览与 **`⌘C` / 按钮直接复制原图**；按下 **`C`**（或点「框选批注」）进入框选模式，拖拽圈出任意局部区域即可输入修改或批注说明。所有局部批注会统一汇入批注列表并在图上以编号框回显；批量提交时，Margin 自动生成带编号红框的临时参考图连同坐标一并交给 Orca 助手，明确约束仅修改框选区域、其余部分保持不变（支持原地更新原图或生成新版本文件，任务结束后自动清理参考图）。
 - 在批注中写明需要绘图（如“画一张曲线图”或“用图解释这个概念”）时，Margin 会请求助手利用项目可用的绘图工具生成 PNG 或 SVG 存入 `figures/` 目录并以相对路径插入。PNG / SVG 按原始字节加载，单张上限 32 MB。
 - 点击侧栏顶部项目名可核对目录、分支与 Orca 工作区（支持 Git worktree 与成员仓库匹配）；项目外普通文件与内置示例支持独立会话。
 
 ### 💾 本地数据与安全边界
 - 默认仅发送本轮任务与必要上下文；Orca 模式下 120 KB 上限仅计本轮要求与摘录（正文以完整文件提供），独立会话文本上限 180 KB，超限提示且不静默截断。
-- 草稿、会话关联与原稿备份保存在本机 `~/Library/Application Support/Margin/` 下的 `Drafts`、`Sessions` 与 `Backups`（未加密）。支持 UTF-8 文本，Markdown 最大 4 MB。本地临时签名，未经 Apple 公证。
+- 草稿、会话关联与原稿备份保存在本机 `~/Library/Application Support/Margin/` 下的 `Drafts`、`Sessions` 、`Backups`、`Attachments` 与 `Recoveries`（未加密）。支持 UTF-8 文本，Markdown 最大 4 MB。本地临时签名，未经 Apple 公证。
 
 ---
 
@@ -140,6 +155,11 @@ node src/build.js
 
 ```sh
 ./tests/workspaces.sh  # 工作区匹配、并发任务与术语 AI 离线桩测试
+./tests/comment-images.sh
+./tests/chat-images.sh
+./tests/chat-files.sh
+./tests/note-links.sh
+./tests/recovery.sh
 swiftc -D MARGIN_TEST native/*.swift tests/NativeChecks.swift -o .build/mac-check
 for t in mac blocks project position reading review terms models; do
   .build/mac-check "$PWD/.build/Margin.html" "$PWD/.build/qa2" "tests/$t.js"

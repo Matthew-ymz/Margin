@@ -135,7 +135,7 @@ import WebKit
         window.makeFirstResponder(tab.web)
         NSApp.activate(ignoringOtherApps:true)
         owner?.remember(tab.store.path);tab.checkFile()
-        tab.js("fitMath();markers();trackChapter()")
+        tab.js("fitMath();markers();trackChapter();refreshNoteFooter()")
     }
     func chooseFile(){owner?.chooseFiles(in:self)}
     func close(_ tab:WindowController){

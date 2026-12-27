@@ -69,10 +69,20 @@ md.core.ruler.before('inline','callout',state=>{
  }
 })
 // Links expose a real destination for copying. WebKit navigation remains blocked.
+function isNoteLink(href){
+ const path=href.split(/[?#]/,1)[0]
+ try{
+  const decoded=decodeURIComponent(path).replace(/^file:\/\/\//i,'/')
+  return !decoded.startsWith('//')&&!/[:\\\0]/.test(decoded)&&/\.(md|markdown|mdown)$/i.test(decoded)
+ }catch{return false}
+}
+const baseValidateLink=md.validateLink
+md.validateLink=href=>baseValidateLink(href)||(desktop&&isNoteLink(href))
 function linkHTML(href){
- return /^https?:\/\//i.test(href)?
-  `<a class="link" href="${esc(href)}" rel="noopener noreferrer" title="⌘ + 点击在浏览器打开">`:
-  `<a class="link" data-fragment="${esc(href.startsWith('#')?href:'')}">`
+ if(/^https?:\/\//i.test(href))return `<a class="link" href="${esc(href)}" rel="noopener noreferrer" title="⌘ + 点击在浏览器打开">`
+ if(href.startsWith('#'))return `<a class="link" href="${esc(href)}" data-fragment="${esc(href)}">`
+ if(desktop&&isNoteLink(href))return `<a class="link noteLink" href="${esc(href)}" data-note-href="${esc(href)}" title="在 Margin 中打开 · ${esc(href)}">`
+ return '<a class="link localText">'
 }
 md.renderer.rules.link_open=(ts,i)=>linkHTML(ts[i].attrGet('href')||'')
 md.renderer.rules.link_close=()=>'</a>'
@@ -112,9 +122,12 @@ document.addEventListener('click',event=>{
  const link=event.target.closest('a.link')
  if(!link)return
  event.preventDefault()
- if(link.dataset.fragment){
+ if(link.dataset.noteHref){
+  if(event.isTrusted&&getSelection().isCollapsed)openNoteLink(link.dataset.noteHref)
+ }else if(link.dataset.fragment){
   let slug=link.dataset.fragment.slice(1)
   try{slug=decodeURIComponent(slug)}catch{}
+  if(desktop)return goToNoteFragment(slug)
   const target=$$('article :is(h1,h2,h3,h4,h5,h6)').find(el=>el.textContent.toLowerCase().trim().replace(/\s+/g,'-')===slug.toLowerCase())
   if(target){openGlossaryAt(target);target.scrollIntoView({block:'start'})}
  }else if(event.isTrusted&&(event.metaKey||event.ctrlKey)&&/^https?:\/\//i.test(link.href)){

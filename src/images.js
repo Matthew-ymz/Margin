@@ -100,11 +100,15 @@ function openRegionComposer(box,existing=null){
  const dRect=dialog.getBoundingClientRect()
  const anchorLeft=ovRect.left-dRect.left+(r.x+r.w)*ovRect.width+10
  const anchorTop=ovRect.top-dRect.top+r.y*ovRect.height
- const pw=popBox.offsetWidth||310,ph=popBox.offsetHeight||175
- const left=anchorLeft+pw<dRect.width-12?anchorLeft:Math.max(12,ovRect.left-dRect.left+r.x*ovRect.width-pw-10)
- const top=Math.max(52,Math.min(dRect.height-ph-12,anchorTop))
- popBox.style.left=left+'px'
- popBox.style.top=top+'px'
+ const align=()=>{
+  const pw=popBox.offsetWidth||310,ph=popBox.offsetHeight||175
+  const left=anchorLeft+pw<dRect.width-12?anchorLeft:Math.max(12,ovRect.left-dRect.left+r.x*ovRect.width-pw-10)
+  const top=Math.max(52,Math.min(dRect.height-ph-12,anchorTop))
+  popBox.style.left=left+'px'
+  popBox.style.top=top+'px'
+ }
+ const photos=locked?null:bindCommentImages(input,existing,align)
+ align()
  $('#regionCancel').onclick=closeRegionComposer
  if($('#regionDelete'))$('#regionDelete').onclick=()=>{
   doc.notes=doc.notes.filter(x=>x!==existing)
@@ -113,11 +117,12 @@ function openRegionComposer(box,existing=null){
   toast('已删除局部批注')
  }
  if($('#regionSave'))$('#regionSave').onclick=()=>{
+  if(photos.pending)return
   const body=input.value.trim()
-  if(!body){popBox.querySelector('.regionComposerErr').textContent='请输入批注或修改说明。';input.focus();return}
+  if(!body&&!photos.count){popBox.querySelector('.regionComposerErr').textContent='请填写批注或添加参考图。';input.focus();return}
   if(existing){
-   if(body!==existing.body&&(existing.source==='示例建议'||names.includes(existing.source)))existing.after=null
-   existing.body=body
+   if((body!==existing.body||photos.changed)&&(existing.source==='示例建议'||names.includes(existing.source)))existing.after=null
+   existing.body=body;photos.apply(existing)
    focusId=existing.id
   }else{
    if(!bounds)return toast('无法定位这张图片的原文位置。')
@@ -132,10 +137,12 @@ function openRegionComposer(box,existing=null){
      height:img.naturalHeight||null
     }
    }
+   photos.apply(item)
    doc.notes.push(item)
    focusId=item.id
   }
   closeRegionComposer();refreshNotes();renderPanel();drawViewerRegions()
+  if(desktop)checkpoint()
   toast(existing?'局部批注已保存':'已加入图片局部批注 · 共 '+doc.notes.length+' 条')
  }
  input.onkeydown=e=>{

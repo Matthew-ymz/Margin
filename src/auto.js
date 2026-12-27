@@ -1,16 +1,18 @@
 // One click = one model task and one atomic write. Orca edits a temporary sibling. The original is committed by Margin.
-function batchButton(){
+function batchButton(allowDuplicate=false){
  if(batchBusy()||mac.committing||mac.syncing)return
  if(mac.remote)return syncExternal().then(ok=>{if(ok)return batchButton()})
  if(mac.lookup)return toast('正在定位项目，请稍后重试。')
  if(sourceMode)changeView(false)
  const pending=selectedPending()
+ if(allowDuplicate!==true&&mac.recoveries?.some(r=>r.version===stamp()&&r.targets.some(id=>pending.some(n=>n.id===id))))return reviewRecovery(true)
  if(!pending.length){
   if(ordered().some(n=>ready(n)&&!mac.skipped.has(n.id)))return finishBatch(new Map(),stamp())
   showTab('notes');toast('请先为已移动的原文重新定位。');return
  }
+ if(pending.some(hasAttachments)&&!activeProject()&&agents[who]!=='codex')return toast('带图批注需要 Orca 项目或独立 Codex。图片和批注已保留。')
  if(!connected())return nativeSettings()
- const request=prepare('batch',draft)
+ const request=prepare('batch',hasChatMaterial()?'':draft)
  if(request.blocked)return toast('本轮涉及的原句过长，请拆分批注。')
  if(request.region&&!activeProject())return toast('图片局部修改需要本地文件工具。请在 Orca 项目中打开文稿。')
  if(request.drawing&&!activeProject())return toast('绘图需要本地文件工具。请在 Orca 项目中打开文稿。')
@@ -59,12 +61,14 @@ function computeBatch(proposals,version,base=doc,selected=null){
 }
 async function applyReply(req,res){
  reportProgress(req.nonce,'正在核对 '+req.count+' 条批注和原句')
- if(req.workspace&&res.text)mac.reports.unshift({rev:doc.rev,source:names[req.provider],text:res.text})
+ const report=req.workspace&&res.text?{rev:doc.rev,source:names[req.provider],text:res.text}:null
+ if(report)mac.reports.unshift(report)
  const changedImages=new Set()
- if(req.workspace&&req.regionPaths?.length&&req.beforeHashes){
+ if(req.workspace&&req.imagePaths?.size&&req.beforeHashes){
   try{
-   const afterHashes=await bridge('imageHash',{paths:req.regionPaths})
-   for(const p of req.regionPaths)if(afterHashes?.[p]&&afterHashes[p]!==req.beforeHashes[p])changedImages.add(p)
+   const paths=[...new Set(req.imagePaths.values())].filter(p=>req.beforeHashes[p])
+   const afterHashes=await bridge('imageHash',{paths})
+   for(const p of paths)if(afterHashes?.[p]&&afterHashes[p]!==req.beforeHashes[p])changedImages.add(p)
   }catch{}
  }
  if(req.workspace&&res.revised===req.raw){
@@ -74,24 +78,26 @@ async function applyReply(req,res){
     await new Promise(done=>setTimeout(done,100))
    }
    if(req.canceled||req.key!==mac.key)throw Error('已停止。')
-   const solved=new Set((req.regionNotes||[]).filter(n=>changedImages.has(n.region?.path)).map(n=>n.id))
-   const doneNotes=doc.notes.filter(n=>solved.has(n.id))
+   const doneNotes=doc.notes.filter(n=>req.target.has(n.id)&&!n.detached&&changedImages.has(req.imagePaths.get(n.id))&&
+    req.base.notes.some(old=>old.id===n.id&&old.quote===n.quote&&old.body===n.body))
+   const solved=new Set(doneNotes.map(n=>n.id))
    if(doneNotes.length){
     doc.rev++
+    if(report)report.rev=doc.rev
     for(const n of doneNotes)doc.log.unshift({rev:doc.rev,before:n.quote,after:n.quote+'（已原地更新图片）',source:names[req.provider],body:n.body})
     doc.notes=doc.notes.filter(n=>!solved.has(n.id))
    }
    for(const p of changedImages)mac.images.delete(p)
    renderDoc();refreshSidebar()
    await checkpoint()
-   toast('已原地更新 '+changedImages.size+' 张图片'+(doneNotes.length?'并完成 '+doneNotes.length+' 条局部批注':''))
+   toast('已原地更新 '+changedImages.size+' 张图片'+(doneNotes.length?'并完成 '+doneNotes.length+' 条图片批注':''))
    return
   }
-  if(req.thread===mac.thread)toast('正文没有变化，处理说明可在「改动」查看。')
+  if(req.thread===mac.thread)toast('未检测到对应改动，批注已保留。可到「改动」查看处理说明。')
   return
  }
  const proposals=req.workspace?new Map():parseBatch(res.text,req,req.target)
- const edits=req.workspace?await fileChanges(res.revised,req,req.target,changedImages):computeBatch(proposals,req.version,req.base,req.selected)
+ const edits=req.workspace?await fileChanges(res.revised,req,req.target,changedImages,res.text):computeBatch(proposals,req.version,req.base,req.selected)
  // Don't replace an annotation being typed or interrupt an input method.
  while(dialog.open||mac.composing||mac.typing||mac.syncing||mac.committing){
   if(req.canceled||req.key!==mac.key)throw Error('已停止。')
@@ -103,6 +109,11 @@ async function applyReply(req,res){
  if(sourceMode)commitSource(true)
  const computed=mergeReply(req,edits)
  await finishBatch(proposals,stamp(),computed,req)
+ if(report)report.rev=doc.rev
+ if(req.thread===mac.thread&&req.workspace){
+  const remaining=doc.notes.filter(n=>req.target.has(n.id)).length
+  if(remaining)toast('已写入第 '+doc.rev+' 版。'+remaining+' 条批注未匹配到对应改动，已保留。')
+ }
 }
 // Apply just the assistant's edits to the latest document. The version in
 // the response describes the submitted snapshot, never the current sidebar.

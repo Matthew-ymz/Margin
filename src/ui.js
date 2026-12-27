@@ -49,6 +49,7 @@ function noteEdit(n,replace=false){
   const r=n.box,h=dialog.offsetHeight,w=dialog.offsetWidth
   place(dialog,Math.min(r.left,paper.clientWidth-w-18),r.bottom+h+22<innerHeight?r.bottom+12:r.top-h-12)
  }
+ const photos=bindCommentImages($('#bodyText'),n,align)
  align()
  $('#has').onchange=()=>{$('#newText').hidden=!$('#has').checked;align();if($('#has').checked)$('#newText').focus()}
  $('#cancel').onclick=()=>dialog.close()
@@ -56,15 +57,22 @@ function noteEdit(n,replace=false){
   doc.notes=doc.notes.filter(x=>x!==n);chosen.delete(n.id);focusId=0;refreshNotes();renderPanel()
  })
  $('#ok').onclick=()=>{
+  if(photos.pending)return
   let body=$('#bodyText').value.trim(), after=$('#has').checked?$('#newText').value:null
   if(after===n.quote)after=null
-  if(body!==n.body&&(n.source==='示例建议'||names.includes(n.source))&&n.after===after)after=null
-  if(!body&&after==null){$('#feedback').textContent='请写下一条批注，或填写不同的改文。';return}
-  const item={id:n.id||doc.next++,start:n.start,quote:n.quote,body:body||(after?'直接替换':'删除选段'),after,source:after==null?'':after===n.after?n.source:'手工改文'}
+  if((body!==n.body||photos.changed)&&(n.source==='示例建议'||names.includes(n.source))&&n.after===after)after=null
+  if(!body&&!photos.count&&after==null){$('#feedback').textContent='请填写批注、添加参考图或提供改文。';return}
+  const item={id:n.id||doc.next++,start:n.start,quote:n.quote,body:body||(after==null?'':after?'直接替换':'删除选段'),after,source:after==null?'':after===n.after?n.source:'手工改文'}
   if(n.region)item.region=n.region
-  if(exists){if(n.after!==item.after)delete n.why;Object.assign(n,item)}else doc.notes.push(item)
+  if(exists){
+   if(n.after!==item.after)delete n.why
+   Object.assign(n,item);photos.apply(n)
+  }else{
+   photos.apply(item);doc.notes.push(item)
+  }
   if(ready(item))chosen.add(item.id);else chosen.delete(item.id)
   dialog.close();focusId=item.id;refreshNotes();renderPanel()
+  if(desktop)checkpoint()
   if(exists&&tab!=='talk')showCard(item.id)
   toast(exists?'批注已保存':'已加入批注 · 共 '+doc.notes.length+' 条')
  }
@@ -94,7 +102,7 @@ function queue(){
  if(!notes.length)return `<div class="empty small">${icon('note')}选中正文，写下第一条批注。</div>`
  return `<section class="queue">
  <button id="allNotes">${icon('note')}待处理批注 <span class="mcount">${notes.length}</span><span class="space"></span><span class="mini">查看全部 ${icon('jump')}</span></button>
- ${notes.slice(0,3).map(n=>`<button class="queueitem" data-id="${n.id}" data-go="${n.id}"><span class="tag">${n.id}</span><span>${esc(n.body)}</span></button>`).join('')}
+ ${notes.slice(0,3).map(n=>`<button class="queueitem" data-id="${n.id}" data-go="${n.id}"><span class="tag">${n.id}</span><span>${esc(n.body||(hasAttachments(n)?"见参考图":""))}</span></button>`).join('')}
  ${notes.length>3?`<button id="other" class="small">另有 ${notes.length-3} 条批注</button>`:''}
  <button id="batch" class="primary full">统一处理 ${notes.length} 条批注 ${icon('arrow')}</button></section>`
 }
@@ -107,24 +115,30 @@ function talk(){
  <div id="flow">${messages()||'<div class="welcome">划选正文添加批注，也可以引用原文到这里。读完后，点「统一处理」一起审阅建议。</div>'}</div>${queue()}`
  // Keep the live input node (including any in-progress IME composition)
  // when a reply or progress update refreshes the rest of the sidebar.
- const reuse=desktop&&$('#prompt')?.thread===mac.thread&&$('#prompt')?.quote===ref&&$('#prompt')?.value===draft
+ renderChatPhotos()
+ const reuse=desktop&&$('#prompt')?.pictures===draftImages&&$('#prompt').documents===draftFiles&&$('#prompt')?.thread===mac.thread&&$('#prompt')?.quote===ref&&$('#prompt')?.value===draft
  if(reuse){
   for(const item of [...bottom.children])if(!item.matches('.composer'))item.remove()
  }else{
   bottom.innerHTML=`<div class="composer">
   ${ref?`<button id="unquote" title="移除引用">${icon('quote')}<span>${esc(clip(ref,54))}</span>${icon('x')}</button>`:''}
+  <div id="chatFiles" class="chatFiles" hidden></div>
+  <div id="chatImages"><div class="photoStrip" hidden></div><div class="photoStatus" role="status"></div></div>
   <textarea id="prompt" rows="2" placeholder="问这篇文档，或补充修改要求…" aria-label="对话输入框">${esc(draft)}</textarea>
   <div class="row"><button id="engine" title="切换演示助手">${avatar(who)}${names[who]}${icon('down')}</button><span class="space"></span>
+  ${desktop?`<button type="button" id="chatFile" title="添加文件 · PDF、Word、Markdown、PPT、Keynote、表格等" aria-label="添加聊天文件">${icon('clipFile')}</button>`:''}
+  <button type="button" id="chatPhoto" class="photoPick" title="添加图片 · 可粘贴或拖入截图" aria-label="为聊天添加图片">${icon('picture')}</button>
   <button id="send" aria-label="演示发送" title="演示发送（不联网）" class="primary">${icon('send')}</button></div></div>`
   if(desktop){$('#prompt').thread=mac.thread;$('#prompt').quote=ref;$('#prompt').value=draft}
+  bindChatPhotos()
  }
  $('#shared').onclick=context
  if($('#unquote'))$('#unquote').onclick=()=>{ref='';renderPanel()}
  $('#engine').onclick=()=>popup($('#engine'),`<div class="caption">切换助手 · 仅演示</div>${names.map((nm,i)=>`<button data-f="pick" data-index="${i}">${avatar(i)}${nm}<span class="space"></span>${who===i?icon('ok'):''}</button>`).join('')}`,{pick:b=>{
    who=+b.dataset.index;renderPanel();toast(names[who]+' · 沿用第 '+doc.rev+' 版与 '+doc.notes.length+' 条批注，未联网')
  }},true)
- $('#prompt').oninput=e=>{draft=e.target.value;if(desktop){schedule();sendState()}else $('#send').disabled=!draft.trim()}
- $('#send').disabled=!draft.trim()
+ $('#prompt').oninput=e=>{draft=e.target.value;if(desktop){schedule();sendState()}else updateChatPhotos()}
+ updateChatPhotos()
  $('#send').onclick=send
  $('#prompt').onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing&&e.keyCode!==229){e.preventDefault();send()}}
  for(const b of $$('[data-pin]'))b.onclick=()=>{
@@ -138,8 +152,10 @@ function talk(){
 function send(){
  if(desktop)return nativeSend()
  const s=draft.trim()
- if(!s)return
- doc.chat.push({from:-1,text:s,ref});draft=''
+ if((!s&&!draftImages.length)||chatImports.has(draftImages))return
+ const m={from:-1,text:s,ref}
+ if(draftImages.length)m.attachments=draftImages.slice()
+ doc.chat.push(m);draft='';draftImages=[]
  const q=ref;ref=''
  let text='',from=-2
  if(doc.sample&&/同频|同相|反例|半圈/.test(q+s)){
@@ -154,7 +170,7 @@ function send(){
  $('#prompt').focus()
 }
 function notesTab(){
- panel.innerHTML=doc.notes.length?`<div class="subhead">按正文顺序 <span>${doc.notes.length} 条待处理</span></div>`+ordered().map(n=>`<div class="card" data-id="${n.id}">${quoteCard(n)}<div class="comment">${esc(n.body)}</div>
+ panel.innerHTML=doc.notes.length?`<div class="subhead">按正文顺序 <span>${doc.notes.length} 条待处理</span></div>`+ordered().map(n=>`<div class="card" data-id="${n.id}">${quoteCard(n)}<div class="comment">${esc(n.body||(hasAttachments(n)?"见参考图":""))}</div>
  <div class="row"><span class="hint">${n.detached?'原文有变 · 需重新定位':ready(n)?esc(n.source||'已有建议'):'待补改文'}</span><div class="space"></div><button data-edit="${n.id}">${icon('pen')}编辑</button></div></div>`).join(''):
  '<div class="empty">还没有待处理的批注。<br>选中一句话，点击「批注」。</div>'
  bottom.innerHTML=`<button id="batch" class="primary full" ${doc.notes.length?'':'disabled'}>统一处理 ${doc.notes.length} 条批注 ${icon('arrow')}</button>`
@@ -167,7 +183,7 @@ function review(){
  ${list.map(n=>`<div class="card" data-id="${n.id}">
  <div class="row"><label class="line"><input type="checkbox" data-choose="${n.id}" ${chosen.has(n.id)?'checked':''} ${ready(n)?'':'disabled'}>批注 ${n.id}</label>
  <span class="space"></span><span class="hint">${ready(n)?esc(n.source||'建议'):'待补改文'}</span><button title="定位原文" data-go="${n.id}">${icon('jump')}</button></div>
- <div class="why">${esc(n.body)}</div><div class="before">${esc(n.quote)}</div>${ready(n)?`<div class="after">${esc(n.after||'〔删除〕')}</div>`:''}
+ <div class="why">${esc(n.body||(hasAttachments(n)?"见参考图":""))}</div><div class="before">${esc(n.quote)}</div>${ready(n)?`<div class="after">${esc(n.after||'〔删除〕')}</div>`:''}
  <div class="row"><button data-edit="${n.id}" data-replace="1">${icon('pen')}${ready(n)?'编辑改文':'填写改文'}</button>
  <span class="space"></span>${ready(n)?`<button data-skip="${n.id}">拒绝建议</button>`:''}</div></div>`).join('')}
  ${doc.log.length?`<div class="subhead">已应用的修改</div>${doc.log.map(m=>`<div class="card"><div class="hint">第 ${m.rev} 版</div><div class="before">${esc(m.before)}</div><div class="after">${esc(m.after||'〔删除〕')}</div></div>`).join('')}`:''}
@@ -206,18 +222,18 @@ function renderPanel(){
   row?.prepend(move)
  }
  panel.scrollTop=0;highlight()
- decorateRegionCards()
- if(desktop)nativePanel()
+ decorateRegionCards();decorateCommentImages()
+ if(desktop){nativePanel();reportChatBox()}
 }
 // Manual round-trip uses a snapshot identifier, not a credential.
 function stamp(base=doc){
- const s=JSON.stringify([base.name,base.rev,base.raw,ordered(base).map(n=>[n.id,n.start,n.quote,n.body,n.after]),base.pins])
+ const s=JSON.stringify([base.name,base.rev,base.raw,ordered(base).map(n=>[n.id,n.start,n.quote,n.body,n.after,...(n.attachments||[])]),base.pins])
  let h=2166136261
  for(let i=0;i<s.length;i++)h=Math.imul(h^s.charCodeAt(i),16777619)
  return 'v'+base.rev+'-'+(h>>>0).toString(16)
 }
 function taskText(full,chat,pins,changes=false){
- const data={version:stamp(),file:doc.name,notes:ordered().map(n=>({id:n.id,before:n.quote,comment:n.body,offset:n.start,suggestion:n.after??null})),decisions:pins?doc.pins:[]}
+ const data={version:stamp(),file:doc.name,notes:ordered().map(n=>({id:n.id,before:n.quote,comment:n.body,referenceImages:n.attachments?.length||undefined,offset:n.start,suggestion:n.after??null})),decisions:pins?doc.pins:[]}
  if(full)data.markdown=doc.raw
  if(changes)data.accepted=doc.log
  if(chat)data.dialogue=doc.chat.filter(m=>m.from!==-2).map(m=>[m.from===-1?'我':names[m.from]+'（演示）',m.ref||'',m.text])
@@ -302,7 +318,7 @@ function exportMD(){
 }
 async function loadFile(file){
  if(!file)return
- if(file.size>4*1024*1024)return toast('演示版限 4 MB 以内的文本或记录。')
+ if(file.size>(/\.json$/i.test(file.name)?24:4)*1024*1024)return toast('文稿限 4 MB，审阅记录限 24 MB。')
  try{
   const raw=await file.text()
   const incoming=/\.json$/i.test(file.name)?JSON.parse(raw):startDocument(file.name,raw)
@@ -321,7 +337,14 @@ $('#picker').onchange=e=>{loadFile(e.target.files[0]);e.target.value=''}
 window.addEventListener('dragover',e=>e.preventDefault())
 window.addEventListener('drop',e=>{e.preventDefault();if(!dialog.open&&!desktop)loadFile(e.dataTransfer.files[0])})
 function exportRecord(){
- download(doc.name+'.margin.json',JSON.stringify(doc,null,2),'application/json')
+ const record={...doc}
+ if(record.attachmentData){
+  const keep=new Set([...doc.notes,...doc.chat].flatMap(n=>n.attachments||[]))
+  record.attachmentData=Object.fromEntries(Object.entries(record.attachmentData).filter(([id])=>keep.has(id)))
+ }
+ const json=JSON.stringify(record,null,2)
+ if(new Blob([json]).size>24*1024*1024)return toast('含图片的审阅记录超过 24 MB。')
+ download(doc.name+'.margin.json',json,'application/json')
  savedState=JSON.stringify(doc);$('#save').classList.remove('dirty')
  $('#save').title='导出文档或审阅记录'
  toast('请确认已下载审阅记录。可从文件名菜单重新打开。')
@@ -366,6 +389,7 @@ document.addEventListener('selectionchange',()=>{
  }
 })
 $('.measure').onclick=e=>{
+ if(e.target.closest('a.noteLink'))return
  const m=e.target.closest('[data-id]')
  if(!m||!getSelection().isCollapsed)return
  const id=+m.dataset.id

@@ -15,15 +15,16 @@ function sampleDoc(){
  return d
 }
 async function nativeBeforeOpen(){
- if(dialog.open||mac.jobs.size||termJob||mac.committing)return false
+ if(dialog.open||mac.jobs.size||termJob||mac.committing||mac.recovering||chatImports.size)return false
  return checkpoint()
 }
 async function nativeBeforeQuit(){
+ await Promise.allSettled([...chatImports.values()])
  const ok=await checkpoint()
- return ok&&!dialog.open&&!mac.jobs.size&&!termJob&&!mac.committing&&!mac.syncing
+ return ok&&!dialog.open&&!mac.recovering&&!mac.jobs.size&&!termJob&&!mac.committing&&!mac.syncing
 }
 function nativeReceive(info){
- clearTimeout(mac.timer)
+ clearTimeout(mac.timer);commentThumbs.clear()
  mac.loading=true;mac.committing=false;mac.jobs.clear();resetWrites()
  mac.key=info.key;mac.writable=info.writable;mac.error='';mac.images.clear()
  mac.last=''
@@ -54,10 +55,11 @@ function nativeReceive(info){
  externalBanner()
  if(migrated||info.migrated)checkpoint()
  nativeStatus()
- if(!info.sample)lookupProject()
+ mac.recoveries=[];mac.recovering=false;$('#recoveryBar').hidden=true
+ if(!info.sample){lookupProject();refreshRecoveries()}
 }
 function serialize(){
- return JSON.stringify({doc,ref,draft,termBook,termTab,externalBase:mac.remote?.base??undefined,unknownBase:mac.remote?.base===null,model:mac.model,scroll:paper.scrollTop,readPos:sourceMode?null:readPosition(),editPos:sourceMode?editPosition():null,chosen:[...chosen],tab,
+ return JSON.stringify({doc,ref,draft,draftImages,draftFiles,termBook,termTab,externalBase:mac.remote?.base??undefined,unknownBase:mac.remote?.base===null,model:mac.model,scroll:paper.scrollTop,readPos:sourceMode?null:readPosition(),editPos:sourceMode?editPosition():null,chosen:[...chosen],tab,
                         who,thread:mac.thread,topic:mac.topic,error:mac.error,threads:mac.threads,binding:mac.binding,linked:mac.linked,choices:mac.choices,isolated:mac.isolated,sourceMode,unread:mac.unread,reports:mac.reports,undo:lastAuto()})
 }
 function nativeStatus(failed=false){
@@ -98,8 +100,8 @@ async function nativeImages(){
  }))
  if(key===mac.key){renderInlineRegionBoxes();scheduleMarkers()}
 }
-async function nativeExport(name,text){
- try{if(await bridge('export',{text,name}))toast('已导出 '+name)}catch(e){toast(issue(e))}
+async function nativeExport(name,text,review=false){
+ try{if(await bridge('export',{text,name,review}))toast('已导出 '+name)}catch(e){toast(issue(e))}
 }
 async function nativeCommand(op){
  if(!doc||dialog.open||mac.committing||mac.syncing)return
@@ -113,7 +115,7 @@ async function nativeCommand(op){
  if(op==='copy')return exportMD()
  if(op==='pdf')return bridge('pdf')
  if(op==='side')return $('#collapse').click()
- if(op==='session')return nativeExport(doc.name+'.margin.json',JSON.stringify(doc,null,2))
+ if(op==='session')return nativeExport(doc.name+'.margin.json',JSON.stringify(doc,null,2),true)
  if(op==='undo'&&!mac.batch)return undo()
  if(op==='save'){
   if(mac.remote)return syncExternal()
@@ -146,6 +148,7 @@ function nativePanel(){
       if(name)el.previousElementSibling.insertAdjacentHTML('beforeend',`<span class="hint">${name}</span>`)
     }
    })
+   showChatChanges()
    if(rich)queueMath()
   }
  }else if(tab==='review'){
@@ -217,3 +220,10 @@ detect().catch(()=>toast('无法检查 agy。'))
 
 
 bridge('reading').then(p=>{useTheme(p.theme);if(p.terms===false){termsEnabled=false;if(doc)renderSource()}if(p.outline)toggleTOC(true,false)}).catch(()=>{})
+
+new ResizeObserver(reportChatBox).observe(bottom)
+window.addEventListener('resize',reportChatBox)
+dialog.addEventListener('close',reportChatBox)
+bridge('sidebarWidth').then(width=>{
+ if(!sidebarDrag&&!preferredWidth)applySidebarWidth(width)
+}).catch(()=>{})

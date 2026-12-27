@@ -9,6 +9,8 @@ final class WindowController:NSObject, WKNavigationDelegate,WKScriptMessageHandl
     var web:WKWebView!
     weak var owner:ReaderApp?
     var pending:Object?
+    var pendingFragment=""
+    private var droppedDocuments=[String:[URL]]()
     var ready=false
     var watcher:FileWatcher?
     var lastNotice=""
@@ -47,6 +49,16 @@ final class WindowController:NSObject, WKNavigationDelegate,WKScriptMessageHandl
         #endif
         let frame=NSRect(x:0,y:0,width:1290,height:826)
         let reader=ReaderView(frame:frame,configuration:config)
+        reader.pasteScreenshot={ [weak self] token in
+            self?.js("pasteCommentImage(token)",["token":token])
+        }
+        reader.onChatDrop={ [weak self] urls,token in
+            guard let self else{return}
+            let id=UUID().uuidString
+            self.droppedDocuments[id]=urls
+            self.js("acceptChatDrop(token,id)",["token":token,"id":id])
+            DispatchQueue.main.asyncAfter(deadline:.now()+30){[weak self] in self?.droppedDocuments.removeValue(forKey:id)}
+        }
         reader.onFiles={ [weak self] urls in self?.owner?.openAll(urls,in:self?.group) }
         reader.registerForDraggedTypes([.fileURL])
         web=reader
@@ -63,7 +75,11 @@ final class WindowController:NSObject, WKNavigationDelegate,WKScriptMessageHandl
         #if MARGIN_TEST
         runChecks(self)
         #else
-        if let info=pending{pending=nil;js("nativeReceive(info)",["info":info])}
+        if let info=pending{
+            let fragment=pendingFragment
+            pending=nil;pendingFragment=""
+            js("nativeReceive(info);if(fragment)goToNoteFragment(fragment)",["info":info,"fragment":fragment])
+        }
         if let url=store.path,store.writable {
             watcher?.stop();lastNotice="same"
             watcher=FileWatcher(url:url){[weak self] in self?.checkFile()}
@@ -98,7 +114,7 @@ final class WindowController:NSObject, WKNavigationDelegate,WKScriptMessageHandl
         return alert.runModal() == .alertSecondButtonReturn
     }
     func dispose(){
-        ready=false;watcher?.stop();stopAll()
+        ready=false;watcher?.stop();stopAll();store.cleanCommentImages()
         web.removeFromSuperview()
         web.configuration.userContentController.removeScriptMessageHandler(forName:"margin",contentWorld:.page)
         web.navigationDelegate=nil
@@ -119,6 +135,20 @@ final class WindowController:NSObject, WKNavigationDelegate,WKScriptMessageHandl
                       ["https","http"].contains(scheme),url.host != nil,
                       url.user==nil,url.password==nil else {reply(nil,"只支持网页链接。");return}
                 reply(NSWorkspace.shared.open(url),nil)
+            case "sidebarWidth":
+                #if MARGIN_TEST || WINDOW_CHECK
+                let prefs=UserDefaults(suiteName:"local.margin.test.sidebar")!
+                #else
+                let prefs=UserDefaults.standard
+                #endif
+                let name="sidebarWidth.v1"
+                if let width=b["width"] as? Int,(0...20000).contains(width){
+                    if width==0{prefs.removeObject(forKey:name)}else{prefs.set(width,forKey:name)}
+                    for tab in owner?.windows ?? [] where tab !== self && tab.ready{
+                        tab.js("applySidebarWidth(width)",["width":width])
+                    }
+                }
+                reply(prefs.integer(forKey:name),nil)
             case "reading":
                 let prefs=UserDefaults.standard
                 if let theme=b["theme"] as? String,["system","light","dark","paper"].contains(theme){
@@ -163,6 +193,25 @@ final class WindowController:NSObject, WKNavigationDelegate,WKScriptMessageHandl
                     catch { info=["name":"","error":error.localizedDescription] }
                     DispatchQueue.main.async { reply(info,nil) }
                 }
+            case "noteIndex":
+                guard key==store.key,let path=store.path,NoteLink.isNote(path) else{reply(nil,"请打开 Markdown 笔记。");return}
+                let open=owner?.windows.compactMap{$0.store.path} ?? []
+                NoteIndex.shared.load(file:path,raw:content,open:open){ info in reply(info,nil) }
+            case "noteOpen","noteCopy":
+                guard key==store.key,let path=store.path,let owner,
+                      let target=NoteLink(content,from:path) else{reply(nil,"只能打开本机的 Markdown 笔记。");return}
+                guard FileManager.default.fileExists(atPath:target.url.path) else{
+                    reply(nil,"找不到笔记「"+target.url.lastPathComponent+"」，请检查文件名和路径。");return
+                }
+                if op=="noteCopy" {
+                    let reference=target.reference(b["title"] as? String ?? "",from:path)
+                    let pasteboard=NSPasteboard.general
+                    pasteboard.clearContents()
+                    reply(pasteboard.setString(reference,forType:.string),nil)
+                }else{
+                    try owner.openReader(target.url,in:group,fragment:target.fragment)
+                    reply(true,nil)
+                }
             case "open","sample":
                 reply(true,nil)
                 DispatchQueue.main.async { [weak self] in if op=="open" {self?.group?.chooseFile()}else{self?.owner?.open(nil,in:self?.group)} }
@@ -173,6 +222,31 @@ final class WindowController:NSObject, WKNavigationDelegate,WKScriptMessageHandl
                 reply(true,nil)
                 if op=="recent"{owner?.open(url,in:group)}
                 else{NSWorkspace.shared.activateFileViewerSelecting([url])}
+            case "recoveryList","recoveryReveal","recoveryRead","recoveryDone":
+                guard key==store.key,let path=store.path else{throw MarginError.message("文档已切换。")}
+                let root=store.root.deletingLastPathComponent()
+                if op=="recoveryList"{reply(PendingRevision.list(path,root).map{$0.info},nil);return}
+                let item=try PendingRevision.find(content,file:path,root:root)
+                if op=="recoveryReveal"{NSWorkspace.shared.activateFileViewerSelecting([item.url]);reply(true,nil);return}
+                guard !jobs.values.contains(where:{$0.batch}) else{throw MarginError.message("请等待当前批注任务结束。")}
+                if op=="recoveryDone"{
+                    try store.verifyReviewSaved()
+                    try item.acknowledge(root)
+                    reply(true,nil);return
+                }
+                guard item.thread==b["thread"] as? String,item.binding==b["workspace"] as? String,
+                      item.selection.version==b["version"] as? String,let markdown=b["markdown"] as? String else{
+                    throw MarginError.message("会话、项目或文稿版本已变化，请打开工作稿对照。")
+                }
+                DispatchQueue.global(qos:.userInitiated).async {
+                    let result=Result{try AssistantJob().recover(item,file:path,root:root,markdown:markdown)}
+                    DispatchQueue.main.async{
+                        switch result{
+                        case .success(let value):reply(value,nil)
+                        case .failure(let e):reply(nil,e.localizedDescription)
+                        }
+                    }
+                }
             case "disk":
                 guard key==store.key else {reply(nil,"文档已切换。");return}
                 reply(store.external(),nil)
@@ -188,6 +262,94 @@ final class WindowController:NSObject, WKNavigationDelegate,WKScriptMessageHandl
                 }
                 try store.autosave(content,state:state,revision:rev,token:key)
                 reply(true,nil)
+            case "chatBox":
+                guard key==store.key,let reader=web as? ReaderView else{reply(false,nil);return}
+                reader.chatToken=content
+                reader.chatBox=CGRect(x:b["x"] as? Double ?? 0,y:b["y"] as? Double ?? 0,width:b["w"] as? Double ?? 0,height:b["h"] as? Double ?? 0)
+                reply(true,nil)
+            case "chatPick","chatDrop","chatPaste","chatImport":
+                guard key==store.key,let reader=web as? ReaderView else{throw MarginError.message("文稿已切换。")}
+                let files=store.chatFiles,images=store.commentImages
+                let name=b["name"] as? String ?? ""
+                let receive:([URL])->Void={ list in
+                    DispatchQueue.global(qos:.userInitiated).async{
+                        let result=Result{ ()throws->[Object] in
+                            guard list.count<=16 else{throw MarginError.message("一次最多添加 8 个文件和 8 张图片。")}
+                            if op=="chatImport"{
+                                guard let bytes=Data(base64Encoded:content) else{throw MarginError.message("无法读取附件。")}
+                                return [try files.put(bytes,name:name)]
+                            }
+                            if list.isEmpty && op=="chatPaste"{return []}
+                            return try list.map{ url -> Object in
+                                if UTType(filenameExtension:url.pathExtension)?.conforms(to:.image)==true,url.pathExtension.lowercased() != "svg"{
+                                    let size=try url.resourceValues(forKeys:[.fileSizeKey]).fileSize ?? Int.max
+                                    guard size<=32*1024*1024 else{throw MarginError.message("图片超过 32 MB。")}
+                                    return ["image":try images.add(Data(contentsOf:url))]
+                                }
+                                return try files.add(url)
+                            }
+                        }
+                        DispatchQueue.main.async{
+                            switch result{
+                            case .success(let items):reply(items,nil)
+                            case .failure(let e):reply(nil,e.localizedDescription)
+                            }
+                        }
+                    }
+                }
+                if op=="chatPick"{
+                    let picker=NSOpenPanel()
+                    picker.prompt="添加到聊天";picker.allowsMultipleSelection=true
+                    picker.allowedContentTypes=ChatFiles.supported.compactMap{UTType(filenameExtension:$0)}+[.image]
+                    picker.beginSheetModal(for:window){result in if result == .OK{receive(picker.urls)}else{reply([],nil)}}
+                }else if op=="chatDrop"{
+                    guard let files=droppedDocuments.removeValue(forKey:content) else{throw MarginError.message("请重新拖入文件。")}
+                    receive(files)
+                }else if op=="chatPaste"{receive(ReaderView.fileURLs(reader.commentBoard))}
+                else{receive([])}
+            case "commentTarget":
+                guard key==store.key else{reply(nil,"文档已切换。");return}
+                (web as? ReaderView)?.commentToken=content
+                reply(true,nil)
+            case "commentImage","commentPaste","commentFile","commentPreview":
+                guard key==store.key else{reply(nil,"文档已切换。");return}
+                let photos=store.commentImages
+                let small=b["small"] as? Bool==true
+                let load:(Data?,URL?)->Void={ bytes,url in
+                    DispatchQueue.global(qos:.userInitiated).async {
+                        let result=Result { ()throws->String in
+                            if op=="commentPreview"{return try photos.display(content,small:small)}
+                            if let url{
+                                let attr=try url.resourceValues(forKeys:[.fileSizeKey,.isRegularFileKey])
+                                guard attr.isRegularFile==true,(attr.fileSize ?? Int.max)<=32*1024*1024 else{
+                                    throw MarginError.message("请选择 32 MB 以内的图片。")
+                                }
+                                return try photos.add(Data(contentsOf:url))
+                            }
+                            if let bytes{return try photos.add(bytes)}
+                            guard op=="commentImage",content.utf8.count<45*1024*1024,
+                                  let data=Data(base64Encoded:content) else{throw MarginError.message("剪贴板中没有可用的图片。")}
+                            return try photos.add(data)
+                        }
+                        DispatchQueue.main.async{
+                            switch result{
+                            case .success(let value):reply(value,nil)
+                            case .failure(let error):reply(nil,error.localizedDescription)
+                            }
+                        }
+                    }
+                }
+                if op=="commentFile" {
+                    let picker=NSOpenPanel()
+                    picker.allowedContentTypes=[.png,.jpeg,.heic,.tiff,.webP,.gif]
+                    picker.prompt="附上参考图"
+                    picker.beginSheetModal(for:window){ response in
+                        guard response == .OK,let url=picker.url else{reply("",nil);return}
+                        load(nil,url)
+                    }
+                }else if op=="commentPaste",let reader=web as? ReaderView {
+                    load(ReaderView.picture(reader.commentBoard),nil)
+                }else{load(nil,nil)}
             case "image":
                 guard store.key==key,store.writable,let url=store.path else{reply("",nil);return}
                 DispatchQueue.global(qos:.userInitiated).async {
@@ -217,13 +379,14 @@ final class WindowController:NSObject, WKNavigationDelegate,WKScriptMessageHandl
                 reply(true,nil)
                 DispatchQueue.main.async{[weak self] in self?.exportPDF()}
             case "export":
+                let payload = b["review"] as? Bool == true ? try store.chatFiles.export(store.commentImages.portable(content)):content
                 let picker=NSSavePanel()
                 picker.nameFieldStringValue=URL(fileURLWithPath:b["name"] as? String ?? "Margin.md").lastPathComponent
                 picker.canCreateDirectories=true
                 picker.beginSheetModal(for:window){ [self] code in
                     guard code == .OK,let url=picker.url else {reply(false,nil);return}
                     guard url.resolvingSymlinksInPath() != store.path,owner?.windows.contains(where:{$0.store.path==url.resolvingSymlinksInPath()}) != true else {reply(nil,"请用另一个文件名导出副本。");return}
-                    do {try Data(content.utf8).write(to:url,options:.atomic);reply(true,nil)}
+                    do {try Data(payload.utf8).write(to:url,options:.atomic);reply(true,nil)}
                     catch {reply(nil,error.localizedDescription)}
                 }
             case "cancel":
@@ -240,6 +403,16 @@ final class WindowController:NSObject, WKNavigationDelegate,WKScriptMessageHandl
                 guard !jobs.values.contains(where:{$0.thread==thread || (batch && $0.batch)}) else {
                     throw MarginError.message("该会话或批注任务仍在处理中。")
                 }
+                let photos=store.commentImages
+                let refs=b["references"] as? [Object] ?? []
+                let chat=b["chatImages"] as? [String] ?? []
+                guard (batch ? chat.isEmpty:refs.isEmpty) else{throw MarginError.message("图片与当前操作不符，请重新确认。")}
+                let documents=store.chatFiles
+                let files=b["files"] as? [Object] ?? []
+                guard !batch || files.isEmpty else{throw MarginError.message("聊天文件不能作为批注发送。")}
+                let editChat = !batch && store.writable && store.path.map(NoteLink.isNote)==true && b["editChat"] as? Bool==true
+                let selection=(batch || editChat) ? ReviewSelection(version:b["version"] as? String ?? "",targets:b["targets"] as? [Int] ?? [],
+                    instructions:b["question"] as? String ?? "",hashes:b["beforeHashes"] as? [String:String] ?? [:],chat:editChat):nil
                 let job=AssistantJob()
                 jobs[nonce]=(thread,batch,job)
                 job.progress = { [weak self] label in
@@ -252,14 +425,23 @@ final class WindowController:NSObject, WKNavigationDelegate,WKScriptMessageHandl
                 let effort=b["effort"] as? String ?? ""
                 let workspace=b["workspace"] as? String ?? ""
                 DispatchQueue.global(qos:.userInitiated).async {
-                    let result=Result {try job.run(content,agent:agent,model:model,batch:batch,file:path,selector:workspace,thread:thread,links:links,markdown:markdown,effort:effort){
-                        DispatchQueue.main.async { [self] in
-                            notice("连接检查中断，尚未生成。正在重试一次…")
-                            #if MARGIN_TEST
-                            print("retry eligibility EOF before generation")
-                            #endif
+                    let result=Result { ()throws->Object in
+                        guard (refs.isEmpty && chat.isEmpty) || !workspace.isEmpty || agent=="codex" else{
+                            throw MarginError.message("请用 Orca 项目或独立 Codex 发送图片。")
                         }
-                    }}
+                        let images=try CommentReferences(refs,library:photos,beside:workspace.isEmpty ? nil:path,chat:chat)
+                        defer{images.clear()}
+                        let material=try FileReferences(files,library:documents,beside:workspace.isEmpty ? nil:path,inline:workspace.isEmpty && agent != "codex")
+                        defer{material.clear()}
+                        return try job.run(content+images.guide+material.guide,agent:agent,model:model,batch:batch,file:path,selector:workspace,thread:thread,links:links,markdown:markdown,effort:effort,images:images.files,selection:selection){
+                            DispatchQueue.main.async { [self] in
+                                notice("连接检查中断，尚未生成。正在重试一次…")
+                                #if MARGIN_TEST
+                                print("retry eligibility EOF before generation")
+                                #endif
+                            }
+                        }
+                    }
                     DispatchQueue.main.async { [self] in
                         jobs.removeValue(forKey:nonce)
                         switch result {

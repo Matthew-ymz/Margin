@@ -16,6 +16,7 @@
       <i class="sep"></i>
       <button id="open" title="打开 Markdown 文件或审阅记录"><i data-i="folder"></i><span id="file"></span><i data-i="down"></i></button>
       <div class="space"></div>
+      <button id="noteLinks" hidden title="关联笔记" aria-label="关联笔记" aria-haspopup="dialog"><i data-i="chain"></i><span>关联笔记</span></button>
       <div class="modeSwitch" aria-label="阅读和编辑模式"><button id="asPage" class="on" aria-pressed="true" title="切换到预览 ⌘E">预览</button><button id="asText" aria-pressed="false" title="编辑 Markdown 源码 ⌘E">源码</button></div>
       <button id="openFind" title="查找 ⌘F" aria-label="查找"><i data-i="search"></i></button>
       <button id="outline" title="目录与术语速查 ⌘Y" aria-label="目录与术语速查"><i data-i="list"></i></button>
@@ -25,6 +26,7 @@
       <button id="save" title="导出文档或审阅记录"><i data-i="save"></i><span class="desktop">导出</span></button>
       <button id="collapse" title="显示或隐藏侧栏" aria-label="显示或隐藏侧栏"><i data-i="side"></i></button>
     </header>
+    <div id="recoveryBar" role="status" hidden></div>
     <div id="externalBar" role="status" hidden></div>
     <div id="finder" hidden><i data-i="search"></i><input id="findTerm" type="search" placeholder="查找文中的文字、符号或公式" aria-label="查找内容" autocomplete="off" spellcheck="false"><span id="hitCount"></span><button id="prevHit" title="上一个 ⇧↵" aria-label="上一个">↑</button><button id="nextHit" title="下一个 ↵" aria-label="下一个">↓</button><button id="endFind" aria-label="结束查找"><i data-i="x"></i></button></div>
     <div id="readingDesk">
@@ -40,6 +42,7 @@
       <div class="measure">
         <div class="metadata" id="meta"></div>
         <article id="article"></article>
+        <section id="noteFoot" hidden aria-label="关联笔记"></section>
         <div id="gutter"></div><div id="markers"></div>
       </div>
     </section>
@@ -50,7 +53,8 @@
     </div>
     <div id="status"></div>
   </section>
-  <aside>
+  <aside id="sidebar">
+    <div id="sidebarDivider" tabindex="0" role="separator" aria-orientation="vertical" aria-controls="sidebar" aria-label="调整侧栏宽度" title="左右拖动调整侧栏宽度，双击恢复默认"></div>
     <nav id="tabs">
       <button data-tab="talk">对话</button>
       <button data-tab="notes">批注 <b id="count"></b></button>

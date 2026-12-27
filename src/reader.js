@@ -15,6 +15,9 @@ function startDocument(name,raw,sample=false){
 }
 function validate(d){
  const int=Number.isSafeInteger,str=s=>typeof s==='string',array=Array.isArray
+ const validPictures=ids=>ids==null||array(ids)&&ids.length<=commentLimit&&ids.every(validImageId)
+ const validMessage=m=>m&&str(m.text)&&validChatFiles(m.files)&&[-2,-1,0,1,2].includes(m.from)&&(!m.ref||str(m.ref))&&
+  (m.attachments==null||m.from===-1&&validPictures(m.attachments))
  const validRegion=r=>{
   if(r==null)return true
   if(typeof r!=='object')return false
@@ -23,12 +26,13 @@ function validate(d){
    str(r.path)&&(r.width==null||int(r.width))&&(r.height==null||int(r.height))
  }
  if(!d||d.format!=='margin/1'||!str(d.raw)||!str(d.name)||typeof d.sample!=='boolean'||!int(d.rev)||d.rev<1||!int(d.next)||d.next<1||
-  !array(d.notes)||!array(d.pins)||!d.pins.every(str)||!array(d.chat)||!d.chat.every(m=>m&&str(m.text)&&[-2,-1,0,1,2].includes(m.from)&&(!m.ref||str(m.ref)))||
+  !array(d.notes)||!array(d.pins)||!d.pins.every(str)||!array(d.chat)||!d.chat.every(validMessage)||
   !array(d.log)||!d.log.every(l=>l&&str(l.before)&&str(l.after)&&int(l.rev)))return false
  let end=0,ids=new Set()
  for(const n of [...d.notes].sort((a,b)=>a.start-b.start)){
   if(!n||!int(n.id)||n.id<1||n.id>=d.next||ids.has(n.id)||!int(n.start)||n.start<0||!str(n.quote)||!n.quote||!str(n.body)||
    (!n.detached&&!d.raw.startsWith(n.quote,n.start))||(n.after!=null&&!str(n.after))||(n.source!=null&&!str(n.source))||!validRegion(n.region))return false
+  if(!validPictures(n.attachments))return false
   ids.add(n.id);end=n.start+n.quote.length
  }
  return true
@@ -118,7 +122,7 @@ function renderSource(){
  updateReadingTools()
  queueMath()
  markers()
- if(desktop)nativeImages()
+ if(desktop){nativeImages();mountNoteLinks()}
 }
 function refreshNotes(){
  clearNoteMarks()
@@ -210,10 +214,10 @@ function setDocument(value,saved,restore=false){
  closeSearch();clearMove()
  editingSource=false;beforeEdit=null
  if(sourceMode)changeView(false)
- doc=value;tab='talk';historyStack=[];draft='';ref='';focusId=0;chosen.clear()
+ doc=value;tab='talk';historyStack=[];draft='';draftImages=[];draftFiles=[];ref='';focusId=0;chosen.clear()
  const restored=restore&&saved&&value===saved.doc
  if(restored){
-  ref=saved.ref||'';draft=saved.draft||''
+  ref=saved.ref||'';draft=saved.draft||'';draftImages=saved.draftImages||[];draftFiles=saved.draftFiles||[]
   chosen=new Set((saved.chosen||[]).filter(i=>noteBy(i)&&ready(noteBy(i))))
   if(['talk','notes','review'].includes(saved.tab))tab=saved.tab
  }

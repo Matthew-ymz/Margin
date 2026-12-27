@@ -103,3 +103,8 @@ dialog.imageZoom{width:fit-content;max-width:96vw;max-height:96vh}
 .running.live #progressText{color:var(--ink);overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .running.live .pulse{color:var(--sub)}
 .running.live .spin{flex:none}
+#recoveryBar{display:flex;align-items:center;gap:6px;background:var(--wash);color:var(--ink);padding:6px 18px;font-size:13px}
+#recoveryBar button{color:var(--link);font-weight:600}
+[data-reveal-revision]{color:var(--link);font-size:12px;padding:5px}
+[data-restore-revision]{font-size:12px;padding:7px 10px}
+.projectInfo:has([data-restore-revision]) .row{margin-top:10px}

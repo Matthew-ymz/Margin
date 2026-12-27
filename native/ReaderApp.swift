@@ -77,18 +77,26 @@ final class ReaderApp:NSObject,NSApplicationDelegate,NSMenuDelegate {
         if let w{w.group?.select(w)}
     }
     func open(_ source:URL?,in destination:DocumentWindow?=nil,separate:Bool=false){
+        do {try openReader(source,in:destination,separate:separate)}
+        catch {NSAlert(error:error).runModal()}
+    }
+    func openReader(_ source:URL?,in destination:DocumentWindow?,separate:Bool=false,fragment:String="") throws {
         let url=source?.standardizedFileURL.resolvingSymlinksInPath()
         if let w=windows.first(where:{$0.store.path==url}){
-            focus(w);return
+            focus(w)
+            if !fragment.isEmpty {
+                if w.ready {w.js("goToNoteFragment(fragment)",["fragment":fragment])}
+                else {w.pendingFragment=fragment}
+            }
+            return
         }
         let w=WindowController();w.owner=self
-        do {
-            w.pending=try w.store.open(url)
-            let container=destination ?? (separate ? nil:currentGroup) ?? makeGroup()
-            windows.append(w)
-            w.start()
-            container.add(w)
-        }catch {NSAlert(error:error).runModal()}
+        w.pending=try w.store.open(url)
+        w.pendingFragment=fragment
+        let container=destination ?? (separate ? nil:currentGroup) ?? makeGroup()
+        windows.append(w)
+        w.start()
+        container.add(w)
     }
     func js(_ code:String){current?.js(code)}
     @objc func choose(){chooseFiles(in:currentGroup)}
@@ -138,7 +146,7 @@ final class ReaderApp:NSObject,NSApplicationDelegate,NSMenuDelegate {
             var ok=true
             for reader in windows {if !(await reader.canClose()){ok=false;break}}
             if ok {
-                for reader in windows{reader.stopAll()}
+                for reader in windows{reader.stopAll();reader.store.cleanCommentImages()}
                 current?.window?.saveFrame(usingName:"Margin.Reader")
                 remember(current?.store.path)
             }

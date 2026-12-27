@@ -18,6 +18,17 @@ final class Documents {
     var label:String {path?.lastPathComponent ?? "同步现象.md"}
     var writable:Bool {path != nil && path?.pathExtension.lowercased() != "json"}
     private func draftURL(_ id:String)->URL {root.appendingPathComponent(id+".json")}
+    func commentLibrary(_ key:String)->CommentImages{
+        CommentImages(folder:root.deletingLastPathComponent().appendingPathComponent("Attachments",isDirectory:true).appendingPathComponent(key,isDirectory:true))
+    }
+    var commentImages:CommentImages {commentLibrary(id)}
+    var chatFiles:ChatFiles {ChatFiles(folder:commentImages.folder.appendingPathComponent("Files",isDirectory:true))}
+    func cleanCommentImages(){
+        commentImages.discardUnused(draft:draftURL(id))
+        if let bytes=try? Data(contentsOf:draftURL(id)),let state=try? JSONSerialization.jsonObject(with:bytes) as? Object{
+            chatFiles.sweep(state)
+        }
+    }
     func open(_ source:URL?) throws -> Object {
         var content="", nextID="sample", bytes:Data?
         let url=source?.standardizedFileURL.resolvingSymlinksInPath()
@@ -35,6 +46,12 @@ final class Documents {
             content=str;bytes=data
             nextID=hash(Data(url.path.utf8))
             if ext=="json"{nextID+="-"+hash(data)}
+        }
+        if url?.pathExtension.lowercased()=="json",let bytes,
+           let record=try JSONSerialization.jsonObject(with:bytes) as? Object {
+            let lib=commentLibrary(nextID)
+            let restored=try ChatFiles(folder:lib.folder.appendingPathComponent("Files",isDirectory:true)).unpack(record)
+            content=try lib.unpack(restored)
         }
         let (saved,migrated)=readState(id:nextID,legacy:url != nil && url?.pathExtension.lowercased() != "json" ? nextID:nil,disk:content)
         path=url;base=bytes;id=nextID;key=UUID().uuidString
@@ -101,6 +118,15 @@ final class Documents {
               let bytes=try? Data(contentsOf:url),!bytes.contains(0),String(data:bytes,encoding:.utf8) != nil
         else{throw MarginError.message("原文件已移动或暂不可读，本地草稿仍会保留。")}
         return bytes
+    }
+    func verifyReviewSaved()throws{
+        let disk=try diskBytes()
+        guard disk==base,let bytes=try? Data(contentsOf:draftURL(id)),
+              let state=try? JSONSerialization.jsonObject(with:bytes) as? Object,
+              let doc=state["doc"] as? Object,let raw=doc["raw"] as? String,
+              Data(raw.utf8)==disk,state["diskHash"] as? String==hash(disk) else{
+            throw MarginError.message("正文和审阅记录还未同步，已保留工作稿。")
+        }
     }
     func external() -> Object {
         guard writable else{return ["key":key,"status":"same"]}
