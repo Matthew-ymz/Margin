@@ -10,6 +10,9 @@ function locationText(note){
  const a=number(note.start),b=number(boundEnd(note)-1)
  const excerpt=note.quote.replace(/\s+/g,' ').trim()
  let position='第 '+a+(a===b?'':'–'+b)+' 行'
+ if(note.region){
+  return position+' 图片「'+(note.region.path||excerpt)+'」局部区域（'+regionPromptDetail(note.region)+'）'
+ }
  if(a===b){
   const lineStart=doc.raw.lastIndexOf('\n',note.start-1)+1
   const e=doc.raw.indexOf('\n',note.start)
@@ -23,6 +26,7 @@ function locationText(note){
 function prepare(mode,instructions=''){
  const batch=mode==='batch',project=activeProject()
  const notes=batch?selectedPending():[]
+ const regionNotes=batch?notes.filter(n=>n.region):[]
  const brief=[]
  const requirements=instructions.trim()
  if(batch){
@@ -35,16 +39,19 @@ function prepare(mode,instructions=''){
  if(doc.pins.length)brief.push(...doc.pins)
  const drawing=batch&&(notes.some(n=>figureIntent(n.body))||figureIntent(requirements))
  if(project&&drawing)brief.push('请使用项目可用的绘图工具或技能生成 PNG 或 SVG 图像，放在文稿旁的 figures 目录中，以相对路径插入正文，不用字符画。')
+ if(project&&regionNotes.length){
+  brief.push('以上带「图片局部区域」标记的批注仅针对对应图片的框选区域：请先查看原图及附带的红框编号标注参考图，只修改或重绘框选局部区域，图片其余部分（构图、数据、配色、布局、其余文字与标注）必须保持不变。如项目中有生成该图的脚本或 SVG 源码，优先修改对应源码重新输出（可直接更新原图文件，或生成新文件名并更新正文图片链接）。')
+ }
  if(project){
   const text=brief.join('\n')
-  return {text,drawing,shortened:false,blocked:new TextEncoder().encode(text).length>120000}
+  return {text,drawing,region:regionNotes.length>0,shortened:false,blocked:new TextEncoder().encode(text).length>120000}
  }
  // The isolated route cannot read a file. Never silently truncate the manuscript.
  const changes=notes.map(n=>'第 '+n.id+' 条，'+locationText(n)+'　'+n.body.trim())
  const prompt=batch?['按批注改写选段，返回 {"version":"'+stamp()+'","changes":[{"id":批注号,"after":"改文"}]}，保留 Markdown 格式。',...changes,requirements,...doc.pins]:brief
  const recent=batch?[]:doc.chat.filter(m=>m.from!==-2&&!m.failed&&!m.waiting).slice(-4).map(m=>(names[m.from]||'我')+'：'+m.text)
  const text=[...prompt.filter(Boolean),...recent,'文稿《'+doc.name+'》',doc.raw].join('\n')
- return {text,drawing,shortened:false,blocked:new TextEncoder().encode(text).length>180000}
+ return {text,drawing,region:regionNotes.length>0,shortened:false,blocked:new TextEncoder().encode(text).length>180000}
 }
 function diffSpans(before,after){
  const parts=Diff.diffLines(before,after,{timeout:1000,maxEditLength:10000})
@@ -84,7 +91,7 @@ function affectedBlock(n,base){
  while(hi<base.raw.length&&/^\s*$/.test(base.raw[hi]))hi++
  return [lo,hi]
 }
-async function fileChanges(raw,req,target){
+async function fileChanges(raw,req,target,changedImages=new Set()){
  const base=req.base||doc
  if(stamp(base)!==req.version||!validate(base))throw Error('文档或批注有变化，已保留原稿。')
  if(!raw||typeof raw!=='string')throw Error('未收到有效工作稿。')
@@ -93,14 +100,16 @@ async function fileChanges(raw,req,target){
  if(!edits.length)throw Error('未发现改动，批注已保留。')
  const pending=ordered(base).filter(n=>target.has(n.id))
  const figs=pending.filter(n=>figureIntent(n.body))
+ const regionNotes=pending.filter(n=>n.region)
  const need=figs.length||figureIntent(req.question??draft)
  const oldPaths=new Set(imageTargets(base.raw))
  const images=imageTargets(revised).filter(s=>!oldPaths.has(s))
- if(need&&!images.some(p=>/\.(png|svg)$/i.test(p)))throw Error('没有收到可插入的 PNG 或 SVG 图，原稿和批注已保留。')
+ if(need&&!images.some(p=>/\.(png|svg)$/i.test(p))&&!changedImages.size)throw Error('没有收到可插入的 PNG 或 SVG 图，原稿和批注已保留。')
  for(const p of new Set(images)){
   if(!p||!await bridge('image',{text:p}))throw Error('新图片无法在正文中显示，已保留原稿。')
  }
  const touched=new Set()
+ for(const n of regionNotes)if(changedImages.has(n.region.path))touched.add(n.id)
  for(const edit of edits){
   const nearby=pending.filter(n=>{
    const [lo,hi]=affectedBlock(n,base)
@@ -108,7 +117,7 @@ async function fileChanges(raw,req,target){
    if(insert)return edit.a>=lo&&edit.a<=hi
    return edit.a<hi&&edit.b>lo
   })
-  const illustrated=images.some(p=>edit.value.includes(p))
+  const illustrated=images.some(p=>edit.value.includes(p))||changedImages.size>0
   if(illustrated)for(const n of figs)touched.add(n.id)
   edit.body=nearby.map(n=>n.body).join(' · ')||(illustrated?figs.map(n=>n.body).join(' · '):'')
   edit.source=names[req.provider]

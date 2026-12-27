@@ -153,7 +153,7 @@ final class Documents {
         guard let url=path, writable else{return nil}
         return Self.loadImage(name,relativeTo:url)
     }
-    static func loadImage(_ name:String,relativeTo url:URL)->String? {
+    static func resolveImageURL(_ name:String,relativeTo url:URL)->URL? {
         guard let rel=name.removingPercentEncoding,
               !rel.isEmpty,!rel.hasPrefix("/"),!rel.contains(":"),!rel.contains("\0"),
               !rel.split(separator:"/").contains(where:{$0.hasPrefix(".")}) else{return nil}
@@ -163,6 +163,10 @@ final class Documents {
               ["jpg","jpeg","png","svg","heic","gif","webp","tiff"].contains(pic.pathExtension.lowercased()),
               let attr=try? pic.resourceValues(forKeys:[.fileSizeKey,.isRegularFileKey]),
               attr.isRegularFile==true,(attr.fileSize ?? Int.max)<=32*1024*1024 else{return nil}
+        return pic
+    }
+    static func loadImage(_ name:String,relativeTo url:URL)->String? {
+        guard let pic=resolveImageURL(name,relativeTo:url) else{return nil}
         // Original bytes are loaded only as inert <img> data, never inline SVG markup.
         if let mime=["png":"png","svg":"svg+xml","jpg":"jpeg","jpeg":"jpeg","gif":"gif","webp":"webp"][pic.pathExtension.lowercased()] {
             guard let bytes=try? Data(contentsOf:pic,options:.mappedIfSafe),!bytes.isEmpty else{return nil}
@@ -176,5 +180,81 @@ final class Documents {
               ] as CFDictionary) else {return nil}
         guard let data=NSBitmapImageRep(cgImage:thumb).representation(using:.png,properties:[:]) else {return nil}
         return "data:image/png;base64,"+data.base64EncodedString()
+    }
+    func copyImage(_ name:String,fallbackDataURL:String="")->Bool {
+        var pngData:Data?
+        var img:NSImage?
+        if let url=path,writable,!name.isEmpty,let pic=Self.resolveImageURL(name,relativeTo:url) {
+            if pic.pathExtension.lowercased()=="png",let bytes=try? Data(contentsOf:pic) {
+                pngData=bytes
+                img=NSImage(data:bytes)
+            } else {
+                img=NSImage(contentsOf:pic)
+            }
+        }
+        if img==nil && pngData==nil,let range=fallbackDataURL.range(of:";base64,") {
+            let b64=String(fallbackDataURL[range.upperBound...])
+            if let bytes=Data(base64Encoded:b64) {
+                pngData=bytes
+                img=NSImage(data:bytes)
+            }
+        }
+        guard let image=img else{return false}
+        let pb=NSPasteboard.general
+        pb.clearContents()
+        var wrote=false
+        if let pngData {
+            wrote=pb.setData(pngData,forType:.png) || wrote
+        } else if let tiff=image.tiffRepresentation,let rep=NSBitmapImageRep(data:tiff),let png=rep.representation(using:.png,properties:[:]) {
+            wrote=pb.setData(png,forType:.png) || wrote
+        }
+        if let tiff=image.tiffRepresentation {
+            wrote=pb.setData(tiff,forType:.tiff) || wrote
+        }
+        return wrote
+    }
+    func imageHashes(_ names:[String])->[String:String] {
+        guard let url=path,writable else{return [:]}
+        var out:[String:String]=[:]
+        for name in Set(names) {
+            guard let pic=Self.resolveImageURL(name,relativeTo:url),
+                  let bytes=try? Data(contentsOf:pic,options:.mappedIfSafe) else{continue}
+            out[name]=hash(bytes)
+        }
+        return out
+    }
+    func backupImages(_ names:[String]) {
+        guard let url=path,writable else{return}
+        let backups=root.deletingLastPathComponent().appendingPathComponent("Backups",isDirectory:true)
+        try? fm.createDirectory(at:backups,withIntermediateDirectories:true,attributes:[.posixPermissions:0o700])
+        for name in Set(names) {
+            guard let pic=Self.resolveImageURL(name,relativeTo:url),
+                  let bytes=try? Data(contentsOf:pic) else{continue}
+            let stamp=String(Int(Date().timeIntervalSince1970))
+            let dest=backups.appendingPathComponent(stamp+"-img-"+UUID().uuidString.prefix(8)+"-"+String(pic.lastPathComponent.prefix(48)))
+            try? bytes.write(to:dest,options:.withoutOverwriting)
+        }
+    }
+    func writeRegionRef(_ dataURL:String)->String? {
+        guard let url=path,writable,let range=dataURL.range(of:"data:image/png;base64,") else{return nil}
+        let b64=String(dataURL[range.upperBound...])
+        guard let bytes=Data(base64Encoded:b64),!bytes.isEmpty,bytes.count<=16*1024*1024 else{return nil}
+        let folder=url.deletingLastPathComponent().resolvingSymlinksInPath()
+        let name=".margin-region-"+UUID().uuidString.prefix(8).lowercased()+".png"
+        let dest=folder.appendingPathComponent(name)
+        do {
+            try bytes.write(to:dest,options:.withoutOverwriting)
+            try? fm.setAttributes([.posixPermissions:0o600],ofItemAtPath:dest.path)
+            return name
+        } catch { return nil }
+    }
+    func cleanRegionRefs(_ names:[String]) {
+        guard let url=path,writable else{return}
+        let folder=url.deletingLastPathComponent().resolvingSymlinksInPath()
+        for name in names {
+            guard name.hasPrefix(".margin-region-"),name.hasSuffix(".png"),!name.contains("/"),!name.contains("..") else{continue}
+            let target=folder.appendingPathComponent(name)
+            try? fm.removeItem(at:target)
+        }
     }
 }

@@ -11,6 +11,7 @@ output/
 
 # Temporary working drafts created alongside manuscripts
 *.margin-*.md
+.margin-region-*.png
 
 # macOS metadata
 .DS_Store

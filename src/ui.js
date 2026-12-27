@@ -37,7 +37,7 @@ function noteEdit(n,replace=false){
  const exists=!!n.id,has=replace||ready(n)
  const hint='例如，先说清楚这个判断在什么条件下成立'
  modal(exists?'编辑批注 '+n.id:replace?'建议替换':n.kind?'批注'+n.kind:'添加批注',
- `<blockquote>${esc(n.quote)}</blockquote>
+ `<blockquote>${esc(n.quote)}${n.region?'<div class="regionPill" style="margin-top:6px">图片局部 · '+esc(regionBrief(n.region))+'</div>':''}</blockquote>
  <label>批注<textarea rows="3" id="bodyText" placeholder="${hint}">${esc(n.body||'')}</textarea></label>
  <label class="line"><input type="checkbox" id="has" ${has?'checked':''}>附上建议改文</label>
  <textarea rows="3" id="newText" aria-label="建议改文" placeholder="留空表示删除所选文字" ${has?'':'hidden'}>${esc(n.after??n.quote)}</textarea>
@@ -61,6 +61,7 @@ function noteEdit(n,replace=false){
   if(body!==n.body&&(n.source==='示例建议'||names.includes(n.source))&&n.after===after)after=null
   if(!body&&after==null){$('#feedback').textContent='请写下一条批注，或填写不同的改文。';return}
   const item={id:n.id||doc.next++,start:n.start,quote:n.quote,body:body||(after?'直接替换':'删除选段'),after,source:after==null?'':after===n.after?n.source:'手工改文'}
+  if(n.region)item.region=n.region
   if(exists){if(n.after!==item.after)delete n.why;Object.assign(n,item)}else doc.notes.push(item)
   if(ready(item))chosen.add(item.id);else chosen.delete(item.id)
   dialog.close();focusId=item.id;refreshNotes();renderPanel()
@@ -205,6 +206,7 @@ function renderPanel(){
   row?.prepend(move)
  }
  panel.scrollTop=0;highlight()
+ decorateRegionCards()
  if(desktop)nativePanel()
 }
 // Manual round-trip uses a snapshot identifier, not a credential.

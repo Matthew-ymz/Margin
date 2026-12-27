@@ -86,20 +86,8 @@ async function nativeImages(){
    const src=await mac.images.get(path)
    if(src&&el.isConnected&&mac.key===key){
     const im=document.createElement('img');im.alt=el.textContent;im.src=src;im.className='localimg'
-    im.title='点击放大';im.tabIndex=0
-    const zoom=()=>{
-     if(dialog.open)return
-     modal('查看图片','<div id="imageViewer"></div>','')
-     dialog.classList.add('imageZoom')
-     const big=new Image();big.alt=im.alt;big.src=im.src;$('#imageViewer').append(big)
-     big.onclick=()=>$('#imageViewer').classList.toggle('fullSize')
-     const enlarge=dialog.querySelector('h3')
-     enlarge.textContent='查看图片'
-     const button=document.createElement('button')
-     button.textContent='原图尺寸'
-     button.onclick=()=>{const on=$('#imageViewer').classList.toggle('fullSize');button.textContent=on?'适应窗口':'原图尺寸'}
-     enlarge.after(button)
-    }
+    im.title='点击查看大图（默认可复制，按 C 框选局部批注）';im.tabIndex=0
+    const zoom=()=>openImageViewer(el,im.src,path,im.alt)
     im.onload=scheduleMarkers
     im.onerror=()=>{if(im.isConnected)el.textContent=im.alt}
     im.onclick=e=>{e.stopPropagation();zoom()}
@@ -108,7 +96,7 @@ async function nativeImages(){
    }
   }catch{}
  }))
- if(key===mac.key)scheduleMarkers()
+ if(key===mac.key){renderInlineRegionBoxes();scheduleMarkers()}
 }
 async function nativeExport(name,text){
  try{if(await bridge('export',{text,name}))toast('已导出 '+name)}catch(e){toast(issue(e))}

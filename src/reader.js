@@ -15,13 +15,20 @@ function startDocument(name,raw,sample=false){
 }
 function validate(d){
  const int=Number.isSafeInteger,str=s=>typeof s==='string',array=Array.isArray
+ const validRegion=r=>{
+  if(r==null)return true
+  if(typeof r!=='object')return false
+  const num=v=>typeof v==='number'&&Number.isFinite(v)
+  return num(r.x)&&num(r.y)&&num(r.w)&&num(r.h)&&r.x>=0&&r.y>=0&&r.w>0&&r.h>0&&r.x+r.w<=1.001&&r.y+r.h<=1.001&&
+   str(r.path)&&(r.width==null||int(r.width))&&(r.height==null||int(r.height))
+ }
  if(!d||d.format!=='margin/1'||!str(d.raw)||!str(d.name)||typeof d.sample!=='boolean'||!int(d.rev)||d.rev<1||!int(d.next)||d.next<1||
   !array(d.notes)||!array(d.pins)||!d.pins.every(str)||!array(d.chat)||!d.chat.every(m=>m&&str(m.text)&&[-2,-1,0,1,2].includes(m.from)&&(!m.ref||str(m.ref)))||
   !array(d.log)||!d.log.every(l=>l&&str(l.before)&&str(l.after)&&int(l.rev)))return false
  let end=0,ids=new Set()
  for(const n of [...d.notes].sort((a,b)=>a.start-b.start)){
   if(!n||!int(n.id)||n.id<1||n.id>=d.next||ids.has(n.id)||!int(n.start)||n.start<0||!str(n.quote)||!n.quote||!str(n.body)||
-   (!n.detached&&!d.raw.startsWith(n.quote,n.start))||(n.after!=null&&!str(n.after))||(n.source!=null&&!str(n.source)))return false
+   (!n.detached&&!d.raw.startsWith(n.quote,n.start))||(n.after!=null&&!str(n.after))||(n.source!=null&&!str(n.source))||!validRegion(n.region))return false
   ids.add(n.id);end=n.start+n.quote.length
  }
  return true
@@ -116,6 +123,7 @@ function renderSource(){
 function refreshNotes(){
  clearNoteMarks()
  paintNotes(articleAtoms)
+ renderInlineRegionBoxes()
  markers()
  refreshSearch()
 }

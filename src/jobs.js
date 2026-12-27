@@ -84,8 +84,11 @@ function nativeRun(mode,text){
  if(batch){
   req.base=structuredClone(doc);req.version=stamp()
   req.selected=new Set(ordered().filter(n=>!n.detached&&!mac.skipped.has(n.id)).map(n=>n.id))
-  req.target=new Set(selectedPending().map(n=>n.id));req.count=req.target.size
-  if(!mac.topic)mac.topic='批注 · '+(selectedPending()[0]?.body||doc.name)
+  const pending=selectedPending()
+  req.target=new Set(pending.map(n=>n.id));req.count=req.target.size
+  req.regionNotes=pending.filter(n=>n.region)
+  req.regionPaths=[...new Set(req.regionNotes.map(n=>n.region.path).filter(Boolean))]
+  if(!mac.topic)mac.topic='批注 · '+(pending[0]?.body||doc.name)
   mac.skipped.clear()
  }else{
   const m={from:-1,text:req.question,ref}
@@ -122,7 +125,17 @@ async function runJob(req){
    if(req.canceled||mac.key!==key||mac.lookup||mac.project||mac.lookupError)throw Error('项目状态有变化，尚未发送。请确认会话与项目。')
   }
   if(!workspace&&new TextEncoder().encode(req.text).length>180000)throw Error('本轮内容过长，请缩短问题。')
-  const res=await bridge('ask',{text:req.text,markdown:workspace?req.raw:'',nonce,model:req.model,
+  let askText=req.text
+  if(batch&&workspace&&req.regionNotes?.length){
+   if(req.regionPaths?.length)req.beforeHashes=await bridge('imageHash',{paths:req.regionPaths,backup:true}).catch(()=>({}))
+   const refs=await createRegionRefs(req.regionNotes)
+   if(refs.length){
+    req.tempRegionRefs=refs.map(r=>r.refPath)
+    askText+='\n图片局部红框标注参考图（红框编号对应批注编号，任务结束后自动清理）：\n'+
+     refs.map(r=>'- '+r.path+' -> '+r.refPath+'（含批注 '+r.ids.map(id=>'#'+id).join('、')+'）').join('\n')
+   }
+  }
+  const res=await bridge('ask',{text:askText,markdown:workspace?req.raw:'',nonce,model:req.model,
                                 effort:req.effort,batch,workspace,thread,agent:agents[provider]})
   if(req.canceled||mac.key!==key)throw Error('本轮已停止。')
   const t=conversation(thread)
@@ -147,6 +160,7 @@ async function runJob(req){
    else t.chat.push({from:-1,text:req.question,failed:true})
   }
  }finally{
+  if(req.tempRegionRefs?.length)bridge('cleanRegionRef',{paths:req.tempRegionRefs}).catch(()=>{})
   if(key===mac.key&&mac.jobs.get(thread)===req){
    const t=conversation(thread)
    mac.jobs.delete(thread)

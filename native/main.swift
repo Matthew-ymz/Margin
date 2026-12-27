@@ -194,6 +194,21 @@ final class WindowController:NSObject, WKNavigationDelegate,WKScriptMessageHandl
                     let data=Documents.loadImage(content,relativeTo:url) ?? ""
                     DispatchQueue.main.async { reply(data,nil) }
                 }
+            case "copyImage":
+                guard store.key==key else{reply(false,nil);return}
+                let fallback=b["dataUrl"] as? String ?? ""
+                reply(store.copyImage(content,fallbackDataURL:fallback),nil)
+            case "imageHash":
+                guard store.key==key,let paths=b["paths"] as? [String] else{reply([:],nil);return}
+                if b["backup"] as? Bool==true {store.backupImages(paths)}
+                reply(store.imageHashes(paths),nil)
+            case "regionRef":
+                guard store.key==key else{reply("",nil);return}
+                reply(store.writeRegionRef(content) ?? "",nil)
+            case "cleanRegionRef":
+                guard store.key==key,let paths=b["paths"] as? [String] else{reply(true,nil);return}
+                store.cleanRegionRefs(paths)
+                reply(true,nil)
             case "save","commit":
                 guard !jobs.values.contains(where:{$0.batch}) else {throw MarginError.message("正在处理批注，请稍后再写入改文。")}
                 try store.replace(content,token:key,backup:op=="commit")
