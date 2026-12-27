@@ -124,12 +124,22 @@ function paintUnread(atoms){
  }
 }
 function markElement(mark){return article.querySelector('[data-change-id="'+CSS.escape(String(mark.id))+'"]')}
+function clearUnreadMarks(id){
+ const sel=id?'[data-change-id="'+CSS.escape(String(id))+'"]':'[data-change-id]'
+ const els=[...article.querySelectorAll(sel)].reverse()
+ for(const el of els){
+  if(el.classList.contains('editPoint'))el.remove()
+  else unwrapElement(el)
+ }
+ if(els.length)mergeAdjacentText(article)
+}
 function placeChecks(){
  if(!mac.unread?.length||sourceMode)return
  const host=$('#markers'),top=$('.measure').getBoundingClientRect().top
  const taken=[...host.children].map(b=>parseFloat(b.style.top))
- for(const m of mac.unread){
-  const r=markElement(m)?.getClientRects()[0]
+ const rects=mac.unread.map(m=>({m,r:markElement(m)?.getClientRects()[0]}))
+ const frag=document.createDocumentFragment()
+ for(const {m,r} of rects){
   if(!r)continue
   let y=r.top-top-2
   while(taken.some(t=>Math.abs(t-y)<26))y+=27
@@ -138,8 +148,9 @@ function placeChecks(){
   b.className='marker confirmEdit';b.innerHTML=icon('ok')
   b.style.top=y+'px';b.title='确认此处，清除绿标'
   b.setAttribute('aria-label',b.title);b.onclick=()=>confirmEdits(m.id)
-  host.append(b)
+  frag.append(b)
  }
+ host.append(frag)
 }
 function jumpChange(m){
  if(sourceMode)changeView(false)
@@ -173,10 +184,10 @@ function reviewStrip(){
  $('#confirmAll').onclick=()=>confirmEdits()
 }
 function confirmEdits(id){
- const at=readPosition()
  mac.unread=id?mac.unread.filter(m=>m.id!==id):[]
  mac.currentMark=null
- renderSource();if(!sourceMode)alignReader(at)
+ clearUnreadMarks(id)
+ markers()
  reviewStrip()
  if(tab==='review')renderPanel()
  checkpoint()

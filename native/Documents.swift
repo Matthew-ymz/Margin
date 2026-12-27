@@ -53,8 +53,13 @@ final class Documents {
                 input=old;expected=String(old.deletingPathExtension().lastPathComponent.suffix(64));migrated=true
             }
         }
-        guard let bytes=try? Data(contentsOf:input),var state=(try? JSONSerialization.jsonObject(with:bytes)) as? Object else{return ("",false)}
-        if migrated,let expected {
+        guard let bytes=try? Data(contentsOf:input) else{return ("",false)}
+        if !migrated {
+            guard let text=String(data:bytes,encoding:.utf8),text.first=="{" else{return ("",false)}
+            return (text,false)
+        }
+        guard var state=(try? JSONSerialization.jsonObject(with:bytes)) as? Object else{return ("",false)}
+        if let expected {
             state["diskHash"]=expected
             if let raw=(state["doc"] as? Object)?["raw"] as? String,hash(Data(raw.utf8))==expected{
                 state["diskBase"]=raw
@@ -145,7 +150,11 @@ final class Documents {
         typingRevision=nil
     }
     func image(_ name:String)->String? {
-        guard let url=path, writable,let rel=name.removingPercentEncoding,
+        guard let url=path, writable else{return nil}
+        return Self.loadImage(name,relativeTo:url)
+    }
+    static func loadImage(_ name:String,relativeTo url:URL)->String? {
+        guard let rel=name.removingPercentEncoding,
               !rel.isEmpty,!rel.hasPrefix("/"),!rel.contains(":"),!rel.contains("\0"),
               !rel.split(separator:"/").contains(where:{$0.hasPrefix(".")}) else{return nil}
         let folder=url.deletingLastPathComponent().resolvingSymlinksInPath()

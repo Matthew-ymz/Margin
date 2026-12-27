@@ -189,7 +189,11 @@ final class WindowController:NSObject, WKNavigationDelegate,WKScriptMessageHandl
                 try store.autosave(content,state:state,revision:rev,token:key)
                 reply(true,nil)
             case "image":
-                reply(store.key==key ? store.image(content) ?? "" : "",nil)
+                guard store.key==key,store.writable,let url=store.path else{reply("",nil);return}
+                DispatchQueue.global(qos:.userInitiated).async {
+                    let data=Documents.loadImage(content,relativeTo:url) ?? ""
+                    DispatchQueue.main.async { reply(data,nil) }
+                }
             case "save","commit":
                 guard !jobs.values.contains(where:{$0.batch}) else {throw MarginError.message("正在处理批注，请稍后再写入改文。")}
                 try store.replace(content,token:key,backup:op=="commit")

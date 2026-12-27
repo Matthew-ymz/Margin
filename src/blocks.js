@@ -1,5 +1,6 @@
 // Preview coordinates are UTF-16 ranges in the original Markdown, including delimiters.
-let sourceMode=false, blocks=[], mappedBlocks=[], editingSource=false, beforeEdit=null, movingNote=0
+let sourceMode=false, blocks=[], mappedBlocks=[], articleAtoms=[], editingSource=false, beforeEdit=null, movingNote=0
+let addBtnTemplate=null
 function beginMove(id){
  movingNote=id
  if(sourceMode)changeView(false)
@@ -15,7 +16,7 @@ function attachOrEdit(target,replace=false){
  if(!old)return noteEdit(target,replace)
  old.start=target.start;old.quote=target.quote;old.after=null;old.source=''
  delete old.detached;delete old.why;chosen.delete(old.id);clearMove()
- focusId=old.id;renderSource();renderPanel();toast('已重新定位批注 '+old.id)
+ focusId=old.id;refreshNotes();renderPanel();toast('已重新定位批注 '+old.id)
 }
 const sourceBox=$('#sourceText'),sourceArea=$('#sourceArea')
 const boundEnd=n=>n.start+n.quote.length
@@ -235,7 +236,62 @@ function prepareArticle(){
    if(a!=null&&b!=null&&a>=lo+token&&b+token<=hi&&src.slice(a-token,a)===src.slice(b,b+token))span._bounds=[a-token,b+token]
   }
  }
+ articleAtoms=atoms
+ buildAddButtons()
  return atoms
+}
+function unwrapElement(el){
+ const parent=el.parentNode
+ if(!parent)return
+ while(el.firstChild)parent.insertBefore(el.firstChild,el)
+ el.remove()
+}
+function mergeAdjacentText(root){
+ const walk=document.createTreeWalker(root,NodeFilter.SHOW_TEXT)
+ const nodes=[]
+ let n
+ while(n=walk.nextNode())if(n._source!=null)nodes.push(n)
+ for(const t of nodes){
+  if(!t.isConnected)continue
+  while(t.nextSibling&&t.nextSibling.nodeType===3&&t.nextSibling._source===t._source+t.data.length){
+   t.appendData(t.nextSibling.data)
+   t.nextSibling.remove()
+  }
+ }
+}
+function clearNoteMarks(){
+ const removed=article.querySelectorAll('mark[data-id]+ins,mark.approx')
+ for(const el of removed)el.remove()
+ const marks=[...article.querySelectorAll('mark[data-id]')].reverse()
+ for(const m of marks)unwrapElement(m)
+ if(marks.length||removed.length)mergeAdjacentText(article)
+}
+function buildAddButtons(){
+ const host=$('#gutter')
+ if(!addBtnTemplate){
+  addBtnTemplate=document.createElement('button')
+  addBtnTemplate.className='addHere'
+  addBtnTemplate.innerHTML=icon('plus')
+  addBtnTemplate.style.left='-36px'
+ }
+ const frag=document.createDocumentFragment()
+ for(const item of blocks){
+  const b=addBtnTemplate.cloneNode(true)
+  b.setAttribute('aria-label','给'+item.kind+'添加批注')
+  b.title='批注'+item.kind
+  b.onclick=()=>{
+   const rect=item.el.getClientRects()[0]
+   if(rect)attachOrEdit({start:item.a,quote:doc.raw.slice(item.a,item.b),box:rect,kind:item.kind})
+  }
+  let leaveTimer
+  const reveal=()=>{clearTimeout(leaveTimer);b.classList.add('hovered')}
+  const fade=()=>{clearTimeout(leaveTimer);leaveTimer=setTimeout(()=>b.classList.remove('hovered'),260)}
+  b.onmouseenter=item.el.onmouseenter=reveal
+  b.onmouseleave=item.el.onmouseleave=fade
+  item._btn=b;item._top=null
+  frag.append(b)
+ }
+ host.replaceChildren(frag)
 }
 function paintNotes(atoms){
  const list=ordered().filter(n=>!n.detached)
@@ -290,30 +346,28 @@ function paintNotes(atoms){
  }
 }
 function placeAdds(){
- const host=$('#gutter');host.innerHTML=''
- if(sourceMode||paper.hidden)return
- const base=$('.measure').getBoundingClientRect()
- const positions=[]
+ const host=$('#gutter')
+ if(sourceMode||paper.hidden){host.hidden=true;return}
+ host.hidden=false
+ const base=$('.measure').getBoundingClientRect().top
+ const measured=[]
  for(const item of blocks){
-  const rect=item.el.getClientRects()[0];if(!rect)continue
-  const y=rect.top-base.top
-  const b=document.createElement('button')
-  b.className='addHere';b.innerHTML=icon('plus')
-  b.setAttribute('aria-label','给'+item.kind+'添加批注');b.title='批注'+item.kind
-  let top=Math.round(y+(item.kind==='图片'?4:0))
-  while(positions.some(p=>Math.abs(p-top)<23))top+=24
-  positions.push(top)
-  b.style.top=top+'px';b.style.left='-36px'
-  b.onclick=()=>{
-   const rect=item.el.getClientRects()[0]
-   if(rect)attachOrEdit({start:item.a,quote:doc.raw.slice(item.a,item.b),box:rect,kind:item.kind})
-  }
-  let leaveTimer
-  const reveal=()=>{clearTimeout(leaveTimer);b.classList.add('hovered')}
-  const fade=()=>{clearTimeout(leaveTimer);leaveTimer=setTimeout(()=>b.classList.remove('hovered'),260)}
-  b.onmouseenter=item.el.onmouseenter=reveal
-  b.onmouseleave=item.el.onmouseleave=fade
-  host.append(b)
+  const btn=item._btn
+  if(!btn)continue
+  const rect=item.el.getClientRects()[0]
+  if(!rect){measured.push({item,btn,visible:false,top:0});continue}
+  measured.push({item,btn,visible:true,top:Math.round(rect.top-base+(item.kind==='图片'?4:0))})
+ }
+ const visible=measured.filter(m=>m.visible).sort((a,b)=>a.top-b.top)
+ let prev=-Infinity
+ for(const m of visible){
+  if(m.top<prev+23)m.top=prev+24
+  prev=m.top
+ }
+ for(const m of measured){
+  if(!m.visible){if(!m.btn.hidden)m.btn.hidden=true;continue}
+  if(m.btn.hidden)m.btn.hidden=false
+  if(m.item._top!==m.top){m.item._top=m.top;m.btn.style.top=m.top+'px'}
  }
 }
 function boundary(node,n,first){

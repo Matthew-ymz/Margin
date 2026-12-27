@@ -10,15 +10,28 @@ function queueMath(){
 }
 function fitMath(){
  const equations=$$('.formula.display .katex-display')
- for(const el of equations)el.style.removeProperty('font-size')
- const sizes=equations.map(el=>{
+ const styleKey=size+':'+(article.classList.contains('serif')?1:0)
+ const pending=[]
+ for(const el of equations){
+  const w=el.clientWidth
+  if(!w)continue
+  const key=w+':'+styleKey
+  if(el._fitKey===key)continue
+  pending.push({el,w,key})
+ }
+ if(!pending.length)return
+ for(const {el} of pending)el.style.removeProperty('font-size')
+ const sizes=pending.map(({el,w})=>{
   const html=el.querySelector('.katex-html')
-  if(!html||!el.clientWidth)return 1
+  if(!html)return 1
   const tag=html.querySelector('.tag')
   const width=[...html.children].filter(child=>child.matches('.base')).reduce((n,c)=>n+c.getBoundingClientRect().width,0)
-  return Math.min(1,Math.max(.80,(el.clientWidth-5-(tag?2*(tag.offsetWidth+10):0))/Math.max(1,width)))
+  return Math.min(1,Math.max(.80,(w-5-(tag?2*(tag.offsetWidth+10):0))/Math.max(1,width)))
  })
- equations.forEach((el,i)=>{if(sizes[i]<1)el.style.fontSize=sizes[i]+'em'})
+ pending.forEach(({el,key},i)=>{
+  if(sizes[i]<1)el.style.fontSize=sizes[i]+'em'
+  el._fitKey=key
+ })
 }
 function spanRect(node,at){
  const r=document.createRange()

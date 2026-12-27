@@ -39,14 +39,7 @@ function nativeReceive(info){
  }
  resetSession(saved)
  resetReview(saved,base)
- setDocument(base,saved)
- if(saved&&base===saved.doc){
-  ref=saved.ref||'';draft=saved.draft||''
-  chosen=new Set((saved.chosen||[]).filter(i=>noteBy(i)&&ready(noteBy(i))))
-  if(['talk','notes','review'].includes(saved.tab))tab=saved.tab
-  renderDoc();renderPanel()
-  paper.scrollTop=saved.scroll||0
- }
+ setDocument(base,saved,true)
  if(saved?.undo?.before&&validate(saved.undo.before)&&
     (saved.undo.diskBefore===null||typeof saved.undo.diskBefore==='string')){
   historyStack.push({...saved.undo,auto:true,after:JSON.stringify(doc)})
@@ -82,10 +75,12 @@ paper.addEventListener('scroll',schedule)
 sourceBox.addEventListener('scroll',schedule)
 async function nativeImages(){
  const key=mac.key
- for(const el of $$('[data-picture]')){
+ if(!mac.writable)return
+ const items=$$('[data-picture]').map(el=>({el,path:el.dataset.picture}))
+  .filter(({path})=>path&&!path.includes(':')&&!path.startsWith('/')&&path.length<=2048)
+ if(!items.length)return
+ await Promise.all(items.map(async({el,path})=>{
   if(!el.isConnected||key!==mac.key)return
-  const path=el.dataset.picture
-  if(!mac.writable||!path||path.includes(':')||path.startsWith('/')||path.length>2048)continue
   try{
    if(!mac.images.has(path)&&mac.images.size<48)mac.images.set(path,bridge('image',{text:path}))
    const src=await mac.images.get(path)
@@ -105,13 +100,15 @@ async function nativeImages(){
      button.onclick=()=>{const on=$('#imageViewer').classList.toggle('fullSize');button.textContent=on?'适应窗口':'原图尺寸'}
      enlarge.after(button)
     }
+    im.onload=scheduleMarkers
     im.onerror=()=>{if(im.isConnected)el.textContent=im.alt}
     im.onclick=e=>{e.stopPropagation();zoom()}
     im.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();zoom()}}
     el.replaceChildren(im)
    }
   }catch{}
- }
+ }))
+ if(key===mac.key)scheduleMarkers()
 }
 async function nativeExport(name,text){
  try{if(await bridge('export',{text,name}))toast('已导出 '+name)}catch(e){toast(issue(e))}
@@ -152,14 +149,16 @@ function nativePanel(){
  if(tab==='talk'){
   {
    const ms=doc.chat.filter(m=>m.from!==-1)
+   let rich=false
    $$('.answer .message').forEach((el,i)=>{
     const m=ms[i]
     if(m?.from>=0&&m.model){
-      el.innerHTML=md.render(m.text);el.classList.add('rich');queueMath()
+      el.innerHTML=md.render(m.text);el.classList.add('rich');rich=true
       const name=modelNames[mac.models.indexOf(m.model)]||esc(m.model)
       if(name)el.previousElementSibling.insertAdjacentHTML('beforeend',`<span class="hint">${name}</span>`)
     }
    })
+   if(rich)queueMath()
   }
  }else if(tab==='review'){
   const warn=$('.warning')

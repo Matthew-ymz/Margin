@@ -5,7 +5,10 @@ const greekLetters='αβγδεζηθικλμνξοπρςστυφχψω'
 function unmath(s){
  return s.trim().replace(/^\${1,2}([\s\S]+?)\${1,2}$|^\\\(([\s\S]+)\\\)$|^\\\[([\s\S]+)\\\]$/,(_,a,b,c)=>a||b||c).trim()
 }
+const symbolCache=new Map()
 function symbolsOf(s){
+ const cached=symbolCache.get(s)
+ if(cached)return cached
  const units=unmath(s).replace(/\\(?:text|operatorname|begin|end|tag|label)\s*\{[^{}]*\}/g,' ')
   .replace(/\\(?:left|right|big|Big|quad|qquad|,|;|!|:| )(?=[^a-zA-Z]|$)/g,'')
   .replace(/[α-ωΑ-Ω]/g,v=>{
@@ -35,6 +38,8 @@ function symbolsOf(s){
   if(value==='_'&&tokens.length&&i<units.length)tokens[tokens.length-1]+='_'+atom(0)
   else tokens.push(value)
  }
+ if(symbolCache.size>=4000)symbolCache.clear()
+ symbolCache.set(s,tokens)
  return tokens
 }
 const symbolKey=tex=>'math:'+symbolsOf(tex).join(' ')

@@ -44,7 +44,8 @@ function defineTerm(label,explanation,kind,weight,where,symbols=[]){
  symbols=[...new Set(symbols.map(unmath).filter(x=>x&&x.length<=120&&symbolsOf(x).length))]
  const id=words.length?keyOf(label):symbols.length?symbolKey(symbols[0]):''
  if(!id)return
- const entry={id,label,explanation,kind,weight,where,symbols}
+ const shortCodes=new Set(words.filter(shortCode))
+ const entry={id,label,explanation,kind,weight,where,symbols,_shortCodes:shortCodes}
  for(const key of [...words.map(keyOf),...symbols.map(symbolKey)]){
   const other=definitions.get(key)
   if(!other||other.weight<weight){
@@ -243,7 +244,7 @@ function annotateTerms(){
    if(!entry||named.has(id)||definedRanges.get(node)?.some(([a,b])=>start<b&&end>a))continue
    if(/^[a-z\d]/i.test(name)&&/[a-z\d_]/i.test(node.data[start-1]||''))continue
    if(/[a-z\d]$/i.test(name)&&/[a-z\d_]/i.test(node.data[end]||''))continue
-   if(/^[a-z0-9-]+$/.test(id)&&aliases(entry.label).some(w=>keyOf(w)===id&&shortCode(w)&&w!==name))continue
+   if(/^[a-z0-9-]+$/.test(id)&&entry._shortCodes?.size&&[...entry._shortCodes].some(w=>keyOf(w)===id&&w!==name))continue
    named.add(id)
    append(offset,start)
    const word=document.createElement('span')

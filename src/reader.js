@@ -42,7 +42,16 @@ md.core.ruler.after('block','table-math-restore',state=>{
  for(const t of state.tokens)if(t.content)t.content=t.content.replaceAll(state.env.mathPipe,'|')
  delete state.env.mathPipe
 })
-const math=(s,block)=>katex.renderToString(s,{output:'htmlAndMathml',displayMode:block,trust:false,throwOnError:false,strict:'ignore',maxSize:20,maxExpand:300})
+const mathCache=new Map()
+const math=(s,block)=>{
+ const key=(block?'D:':'I:')+s
+ let html=mathCache.get(key)
+ if(html!==undefined)return html
+ html=katex.renderToString(s,{output:'htmlAndMathml',displayMode:block,trust:false,throwOnError:false,strict:'ignore',maxSize:20,maxExpand:300})
+ if(mathCache.size>=4000)mathCache.clear()
+ mathCache.set(key,html)
+ return html
+}
 md.renderer.rules.image=(ts,i)=>{
  const t=ts[i],alt=esc(t.content||'插图')
  if(doc.sample&&t.attrGet('src')==='phase.svg')return `<span class="figure" contenteditable="false">${figure}<span>${alt}</span></span>`
@@ -104,21 +113,38 @@ function renderSource(){
  markers()
  if(desktop)nativeImages()
 }
+function refreshNotes(){
+ clearNoteMarks()
+ paintNotes(articleAtoms)
+ markers()
+ refreshSearch()
+}
+let markerFrame=0
+function scheduleMarkers(){
+ if(markerFrame)return
+ markerFrame=requestAnimationFrame(()=>{markerFrame=0;markers()})
+}
 function markers(){
  placeAdds()
  const wrap=$('#markers'), rect=$('.measure').getBoundingClientRect()
- wrap.innerHTML=''
- let prev=-60
- for(const n of ordered()){
+ const list=ordered()
+ const items=[]
+ for(const n of list){
   const el=$(`mark[data-id="${n.id}"]`)
   if(!el)continue
-  let y=el.getClientRects()[0]?.top-rect.top
+  const y=el.getClientRects()[0]?.top-rect.top
   if(!Number.isFinite(y))continue
-  y=Math.max(y,prev+30);prev=y
+  items.push({n,y})
+ }
+ const frag=document.createDocumentFragment()
+ let prev=-60
+ for(const {n,y:rawY} of items){
+  const y=Math.max(rawY,prev+30);prev=y
   const b=document.createElement('button');b.className='marker';b.dataset.id=n.id
   b.style.top=(y-3)+'px';b.textContent=n.id;b.title=n.body
-  b.setAttribute('aria-label','批注 '+n.id+'，'+n.body);wrap.append(b)
+  b.setAttribute('aria-label','批注 '+n.id+'，'+n.body);frag.append(b)
  }
+ wrap.replaceChildren(frag)
  if(desktop)placeChecks(prev)
  highlight()
 }
@@ -171,14 +197,20 @@ function renderDoc(){
  $('#ctx').onclick=context
  if(desktop)reviewStrip()
 }
-function setDocument(value,saved){
+function setDocument(value,saved,restore=false){
  resetTerms(saved)
  closeSearch();clearMove()
  editingSource=false;beforeEdit=null
  if(sourceMode)changeView(false)
  doc=value;tab='talk';historyStack=[];draft='';ref='';focusId=0;chosen.clear()
- savedState=JSON.stringify(doc)
- renderDoc();renderPanel();paper.scrollTop=0
+ const restored=restore&&saved&&value===saved.doc
+ if(restored){
+  ref=saved.ref||'';draft=saved.draft||''
+  chosen=new Set((saved.chosen||[]).filter(i=>noteBy(i)&&ready(noteBy(i))))
+  if(['talk','notes','review'].includes(saved.tab))tab=saved.tab
+ }
+ savedState=desktop?'':JSON.stringify(doc)
+ renderDoc();renderPanel();paper.scrollTop=restored?(saved.scroll||0):0
 }
 function newReview(){
  chosen=new Set(ordered().filter(ready).map(n=>n.id))

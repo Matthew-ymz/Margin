@@ -53,7 +53,7 @@ function noteEdit(n,replace=false){
  $('#has').onchange=()=>{$('#newText').hidden=!$('#has').checked;align();if($('#has').checked)$('#newText').focus()}
  $('#cancel').onclick=()=>dialog.close()
  if(exists)$('#del').onclick=()=>confirmBox('删除这条批注？',n.body,'删除',()=>{
-  doc.notes=doc.notes.filter(x=>x!==n);chosen.delete(n.id);focusId=0;renderDoc();renderPanel()
+  doc.notes=doc.notes.filter(x=>x!==n);chosen.delete(n.id);focusId=0;refreshNotes();renderPanel()
  })
  $('#ok').onclick=()=>{
   let body=$('#bodyText').value.trim(), after=$('#has').checked?$('#newText').value:null
@@ -63,7 +63,7 @@ function noteEdit(n,replace=false){
   const item={id:n.id||doc.next++,start:n.start,quote:n.quote,body:body||(after?'直接替换':'删除选段'),after,source:after==null?'':after===n.after?n.source:'手工改文'}
   if(exists){if(n.after!==item.after)delete n.why;Object.assign(n,item)}else doc.notes.push(item)
   if(ready(item))chosen.add(item.id);else chosen.delete(item.id)
-  dialog.close();focusId=item.id;renderSource();renderPanel()
+  dialog.close();focusId=item.id;refreshNotes();renderPanel()
   if(exists&&tab!=='talk')showCard(item.id)
   toast(exists?'批注已保存':'已加入批注 · 共 '+doc.notes.length+' 条')
  }
@@ -84,7 +84,7 @@ function showTab(t){
  if(t==='review'&&sourceMode)changeView(false)
  const redraw=t==='review'||tab==='review'
  tab=t;side(true)
- if(redraw)renderSource()
+ if(redraw)refreshNotes()
  renderPanel()
 }
 function queue(){
@@ -178,15 +178,17 @@ function review(){
  $('#request').onclick=context;$('#import').onclick=importPatch
  for(const c of $$('[data-choose]'))c.onchange=()=>{
   const id=+c.dataset.choose;if(c.checked)chosen.add(id);else chosen.delete(id)
-  const y=panel.scrollTop;renderSource();renderPanel();panel.scrollTop=y;jump(id)
+  const y=panel.scrollTop;refreshNotes();renderPanel();panel.scrollTop=y;jump(id)
  }
  for(const b of $$('[data-skip]'))b.onclick=()=>{
-  const n=noteBy(b.dataset.skip);n.after=null;n.source='';chosen.delete(n.id);renderSource();renderPanel();toast('已拒绝建议，保留原文与批注。')
+  const n=noteBy(b.dataset.skip);n.after=null;n.source='';chosen.delete(n.id);refreshNotes();renderPanel();toast('已拒绝建议，保留原文与批注。')
  }
 }
 function renderPanel(){
- $('#save').classList.toggle('dirty',savedState!==JSON.stringify(doc))
- $('#save').title=$('#save').classList.contains('dirty')?'当前审阅仅保存在页面内，点击导出记录':'导出文档或审阅记录'
+ if(!desktop){
+  $('#save').classList.toggle('dirty',savedState!==JSON.stringify(doc))
+  $('#save').title=$('#save').classList.contains('dirty')?'当前审阅仅保存在页面内，点击导出记录':'导出文档或审阅记录'
+ }
  $('#count').textContent=doc.notes.length
  for(const b of $$('[data-tab]'))b.classList.toggle('selected',b.dataset.tab===tab)
  if(tab==='talk')talk();else if(tab==='notes')notesTab();else review()
@@ -384,10 +386,10 @@ document.addEventListener('keydown',e=>{
  }
 })
 paper.onscroll=()=>{tools.hidden=true;pop.hidden=true}
-window.onresize=()=>{pop.hidden=tools.hidden=true;markers()}
+window.onresize=()=>{pop.hidden=tools.hidden=true;scheduleMarkers()}
 if(!desktop)window.addEventListener('beforeunload',e=>{
  if(savedState!==JSON.stringify(doc)||draft||ref){e.preventDefault();e.returnValue=''}
 })
-new ResizeObserver(()=>markers()).observe(article)
+new ResizeObserver(scheduleMarkers).observe(article)
 if(!desktop)setDocument(startDocument('同步现象.md',demoText,true))
 
