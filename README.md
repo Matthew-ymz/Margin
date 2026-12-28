@@ -1,8 +1,12 @@
 <div align="center">
 
-# Margin 页边
+# Margin
 
-**面向 macOS 的原生 Markdown 阅读、批注与 AI 协同审阅工具**
+**A native macOS Markdown reader, annotator, and AI-assisted collaborative reviewer**
+
+<p>
+  <strong>English</strong> · <a href="README.zh-CN.md">简体中文</a>
+</p>
 
 <p>
   <img src="https://img.shields.io/badge/macOS-14%2B%20Apple%20Silicon-000000?style=flat-square&logo=apple&logoColor=white" alt="macOS 14+ Apple Silicon">
@@ -13,169 +17,173 @@
 </p>
 
 <p>
-  <a href="#-使用前提">使用前提</a> ·
-  <a href="#-核心特性">核心特性</a> ·
-  <a href="#-常用快捷键">快捷键</a> ·
-  <a href="#-功能详解">功能详解</a> ·
-  <a href="#-构建与测试">构建与测试</a> ·
-  <a href="#-软件许可与第三方声明">软件许可</a>
+  <a href="#prerequisites">Prerequisites</a> ·
+  <a href="#key-features">Key Features</a> ·
+  <a href="#keyboard-shortcuts">Shortcuts</a> ·
+  <a href="#feature-guide">Feature Guide</a> ·
+  <a href="#build-and-test">Build &amp; Test</a> ·
+  <a href="#license-and-third-party-notices">License</a>
 </p>
 
 </div>
 
 ---
 
-**Margin（页边）** 专为学术论文、技术文档与长文审稿场景打造，集多标签 Markdown 阅读、公式与术语速查、就地批注、差异合并、外部改动迁移与 A4 PDF 导出于一体，并基于 **Orca** 与本机 AI 助手实现可控的协同改稿。
+**Margin** is built for academic papers, technical documentation, and long-form manuscript review. It combines multi-tab Markdown reading, math & terminology lookup, inline annotations, diff merging, external-edit migration, linked notes, and A4 PDF export—paired with **Orca** and local AI agents for controlled, auditable collaborative revisions.
 
 > [!NOTE]
-> **授权说明**：© 2026 Matthew-ymz。Margin 自有源码采用 [PolyForm Strict License 1.0.0](LICENSE)（**源码可见，非 OSI 开源许可证**）——允许个人非商业使用及教育、公共研究等条款列明机构使用；禁止未经授权的商业使用、修改衍生及再分发。第三方组件与字体许可请见 [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md)。
+> **License Notice**: © 2026 Matthew-ymz. Margin's own source code is licensed under the [PolyForm Strict License 1.0.0](LICENSE) (**Source-Available, not an OSI-approved open-source license**). Personal non-commercial use and non-commercial use by qualifying educational and public research institutions are permitted; unauthorized commercial use, modification, derivative works, and redistribution are prohibited. Third-party library and font licenses are listed in [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
 
 ---
 
-## 📋 使用前提
+## Prerequisites
 
 > [!IMPORTANT]
-> **Margin 的 AI 审稿与工作区协同功能基于 Orca 运行。** 使用前请先安装 **Orca** 以及至少一种受支持的 **AI Agent** 客户端/命令行工具并完成登录授权。
+> **Margin's AI review and workspace collaboration run on top of Orca.** Before enabling AI workflows, install **Orca** and at least one supported **AI Agent** client/CLI, and complete sign-in.
 
-| 依赖项 | 要求 | 说明 |
+| Requirement | Specification | Notes |
 |---|---|---|
-| **💻 操作系统** | macOS 14 (Sonoma) 及以上 · Apple Silicon (`arm64`) | 暂不支持 Intel Mac 或 Windows/Linux |
-| **🐳 Orca（必需）** | 提前安装本机 **Orca** 应用 | 默认路径 `/Applications/Orca.app/Contents/Resources/bin/orca`；负责项目工作区匹配、多会话隔离与协同改稿 |
-| **🤖 AI Agent（至少安装其一）** | 提前安装并登录以下任意一种软件/CLI：<br>• **Antigravity**（`agy`）<br>• **Codex**（`codex`）<br>• **WorkBuddy / 腾讯 CodeBuddy**（`codebuddy`） | Margin 不内置大模型，也不捆绑第三方代理代码，仅在本机按需调用你已安装的助手；界面中的 **WorkBuddy** 实际调用 `codebuddy` |
-| **🛠️ 本地构建依赖（从源码编译时）** | Node.js + Xcode Command Line Tools (`swiftc`) | 仅从源码编译 `.app` 或运行离线测试时需要 |
+| **OS** | macOS 14 (Sonoma) or later · Apple Silicon (`arm64`) | Intel Macs, Windows, and Linux are not currently supported |
+| **Orca (Required for Project Mode)** | Local **Orca** desktop app | Default CLI path `/Applications/Orca.app/Contents/Resources/bin/orca`; handles workspace matching, session isolation, and collaborative edits |
+| **AI Agent (At least one)** | Install and sign in to at least one of:<br>• **Antigravity** (`agy`)<br>• **Codex** (`codex`)<br>• **WorkBuddy / Tencent CodeBuddy** (`codebuddy`) | Margin bundles no LLMs or third-party agent code and invokes your locally installed CLI on demand. **WorkBuddy** in the UI calls `codebuddy` |
+| **Build Tools (From Source)** | Node.js + Xcode Command Line Tools (`swiftc`) | Only needed when compiling `.app` from source or running offline tests |
 
-> 如果仅需离线阅读 Markdown、查看公式、手动添加批注或导出 PDF，不安装 AI Agent 也可本地使用；但启用对话提问、统一处理批注、术语「AI 提取 / AI 简释」及智能配图前，需确保 **Orca** 与至少一种 **AI Agent** 已就绪。
+> Offline Markdown reading, KaTeX math rendering, manual annotations, linked notes, and A4 PDF export work locally without installing any AI agent. Chat Q&A, batch annotation processing, AI term extraction/explanations, and figure generation require **Orca** and at least one configured **AI Agent**.
 
 ---
 
-## ✨ 核心特性
+## Key Features
 
-| 模块 | 能力亮点 |
+| Area | Highlights |
 |---|---|
-| 📑 **多标签阅读与源码同步** | 同窗口多标签打开、拖入多份文稿；预览与源码一键切换，连续输入自动防抖保存，支持浅色 / 米色 / 深色 / 跟随系统主题 |
-| ✍️ **就地批注与无损改稿** | 划选文字或悬停段落/图片一键批注；批量提交协同改文，绿标呈现新改动，支持逐条确认或单处撤回，与手动编辑互不覆盖 |
-| 💡 **术语与公式速查** | 自动识别术语表、定义句与括号缩写；支持 AI 提取与浮窗「AI 简释」（简洁直白、优先一般语义、少公式去推导），支持浮窗内联编辑 |
-| 🤖 **基于 Orca 的并发多会话** | 等待助手回复时可继续读文、批注、切会话或预排队下一条追问；切换 Antigravity / Codex / WorkBuddy 时各自保留独立原生会话 |
-| 🖼️ **图片局部批注与智能配图** | 点开原图默认支持 `⌘C` 复制图片，按 **`C`** 切换框选模式对图片局部区域添加批注（自动生成红框标注图供 AI 精准局部修改，其余保持不变）；也支持批注直接生成 PNG / SVG 配图 |
-| 🔄 **外部改动迁移与 PDF 导出** | 检测外部编辑器改动并一键重载迁移批注，冲突保留本机备份；内置 A4 排版 PDF 导出，完整保留公式、配图与术语表 |
+| 📑 **Multi-Tab Reading & Live Source Sync** | Open or drag multiple Markdown files into one window; switch smoothly between preview and source with debounced autosave; Light, Paper, Dark, and System themes |
+| ✍️ **In-Place Annotations & Controlled Revisions** | Annotate text selections, headings, paragraphs, or images; batch-submit selected notes and inspect green-marked edits with per-hunk confirm/revert, automatic resolution matching, and one-click resolve |
+| 💡 **Terminology & Math Symbol Lookup** | Local detection of glossaries, explicit definitions, and acronyms; interactive popovers for terms and LaTeX symbols with jump-to-definition, inline editing, AI extraction, and concise plain-language AI explanations |
+| 🤖 **Concurrent Orca Multi-Agent Sessions** | Keep reading, annotating, editing source, switching threads, or queuing a follow-up while an assistant is running; switch between Antigravity, Codex, and WorkBuddy with isolated native sessions |
+| 🖼️ **Image Region Annotations & Figure Generation** | Open full-resolution images with `⌘C` copy, press **`C`** to box-select local regions (auto-generating numbered red-box reference overlays for surgical AI edits), attach screenshots to notes/chat, or generate PNG/SVG figures |
+| 🔗 **Linked Notes, Inline Rename & Slash Skills** | Click local Markdown links with heading/line anchors, inspect backlinks & suggestions, rename files inline on tabs with automatic backlink updates, and type **`/`** in chat to invoke installed local skills |
+| 🔄 **External Edit Migration & A4 PDF Export** | Detects external editor changes and migrates pending annotations without losing backups; exports clean A4 PDFs preserving figures, equations, and full glossaries |
 
 ---
 
-## ⌨️ 常用快捷键
+## Keyboard Shortcuts
 
-| 快捷键 | 功能 | 快捷键 | 功能 |
+| Shortcut | Action | Shortcut | Action |
 |---|---|---|---|
-| `⌘T` / `⌘O` | 新标签打开文档（支持多选） | `⌘E` | 切换预览 / Markdown 源码 |
-| `⌘[` / `⌘]` | 切换上一个 / 下一个标签 | `C`（划选 / 大图内） | 划选正文快速批注 / 原图内切换局部框选 |
-| `⌘W` / `⇧⌘W` | 关闭当前标签 / 关闭整组窗口 | `⌘F` / `⌘G` | 文档内查找 / 查找下一个 |
-| `⇧⌘N` | 在独立窗口打开文档（并排对照） | `⌘Y` | 切换常驻目录与术语速查栏 |
-| `⌘N` | 在当前文档内新开独立聊天会话 | `⌘S` / `⇧⌘S` | 立即保存 / 导出副本 |
-| `⌘ + 点击` | 在系统浏览器打开网页或 DOI 链接 | `⌘P` | 导出 A4 排版 PDF |
+| `⌘T` / `⌘O` | Open document(s) in new tab(s) | `⌘E` | Toggle Preview / Markdown Source |
+| `⌘[` / `⌘]` | Previous / Next tab | `C` (Selection / Image Viewer) | Quick-annotate selection / Toggle image box-select |
+| `⌘W` / `⇧⌘W` | Close current tab / Close window | `⌘F` / `⌘G` | Find in document / Find next |
+| `⇧⌘N` | Open document in separate window | `⌘Y` | Toggle persistent Outline & Terms sidebar |
+| `⌘N` | Start new chat thread in current document | `⌘S` / `⇧⌘S` | Save now / Export Markdown copy |
+| `⇧⌘R` | Rename current Markdown file (updates backlinks) | `⌘P` | Export A4 PDF |
+| `⌘ + Click` | Open web or DOI link in system browser | `/` (in chat input) | Search & attach installed local skills |
 
 ---
 
-## 📖 功能详解
+## Feature Guide
 
-### 🗂️ 在同一窗口切换文档
-- 点击窗口顶部的 **＋** 或按 **⌘T** 打开文档，**⌘O** 可多选，也可直接把多个 Markdown 拖入同一窗口。每份文件保留独立的阅读位置、批注、草稿输入与助手会话。
-- 点击顶部文件名查看最近 30 条路径，点文件夹图标在访达中定位；同名文档自动标注父目录。重复打开同一路径会回到已有标签。
-- 菜单“文件 → 最近打开”可清除路径记录（不删文件）。未指定文件启动时自动恢复最近一份可用文稿。
+### Multi-Tab Documents & Inline Rename
+- Click **`+`** in the title bar or press **`⌘T`** / **`⌘O`** (multi-select supported), or drag multiple Markdown files into the window. Each tab preserves its own scroll position, annotations, drafts, and chat threads.
+- Click the filename in the toolbar to view the 30 most recent paths and reveal files in Finder; duplicate filenames automatically display their parent folder. Reopening an already-open path focuses its existing tab.
+- **Inline Tab Rename**: Click the active tab title, right-click any Markdown tab, or press **`⇧⌘R`** to rename a file in place (keeping its extension, annotations, chats, attachments, and undo history). Margin automatically updates Markdown links pointing to the renamed file across the local Git worktree (or current folder outside Git) after backing up affected files.
 
-### 聊天附件和直接改稿
+### Slash Skills in Chat
+- Type **`/`** in the chat composer or click **`/ Skills`** to search locally installed skills from `~/.agents/skills`, Codex, Antigravity, Gemini, CodeBuddy, Claude user directories, Orca built-ins, and Codex plugin caches.
+- Select one or more skills with arrow keys + Enter/Tab (without sending immediately). Selected skills persist with drafts and are also included during batch processing when no chat files/images are attached.
 
-- 点击发送键旁的回形针，或把文件拖到聊天输入框。在访达中复制文件后也可按 **⌘V**。把 Markdown 拖到正文区仍会打开文档。点击历史消息里文件旁的 **＋**，可在新消息中再次附上。
-- 支持 PDF、Word、Markdown、PowerPoint、Keynote、Excel、Pages、Numbers、OpenDocument、TXT、CSV、JSON、LaTeX、BibTeX、EPUB 等格式。每条消息最多 8 个文件，每个最多 64 MB，文件合计最多 96 MB。图片另计。
-- 可以直接在聊天中说“按附件的方法重写第二段”。助手结合对话判断是否改稿。只想讨论时，可写“只回答，不要修改”。改动会写回当前 Markdown，标为绿色。点回复下方的 **查看改动** 可以定位和撤回。正文没有变化时不会增加版本号。
-- 项目助手在同目录的工作稿中修改。Margin 比对前后版本，保留批注并备份原稿。改到相同位置时会停止写回，保留现有内容。独立会话通过精确匹配原文的替换建议改稿，定位不唯一时不会应用。
-- 附件按文档保存本机快照。Orca 项目助手和独立 Codex 使用本轮的临时副本，其他独立助手接收本机提取的文字，受 180 KB 输入上限约束。PDF 使用 PDFKit，办公文档使用 macOS 自带的元数据导入器。扫描件、加密文档、嵌入图表和复杂排版可能无法完整提取。能否读取原格式取决于所选助手和权限。
-- 导出的审阅记录包含当前会话中已发送的附件，整份记录限 24 MB。Markdown 和 PDF 导出不包含聊天附件。文件不会随普通提问重复发送，批注也不会自动携带聊天框里的文件。
+### Chat Attachments & Direct Manuscript Edits
+- Click the paperclip button, drag files into the chat composer, or paste files copied in Finder with **`⌘V`**. Dragging a Markdown file onto the reading pane still opens it as a document.
+- Supports PDF, Word, Markdown, PowerPoint, Keynote, Excel, Pages, Numbers, OpenDocument, TXT, CSV, JSON, LaTeX, BibTeX, and EPUB (up to 8 files per message, 64 MB each, 96 MB total; images counted separately).
+- Ask directly in chat (e.g., *"Rewrite Section 2 using the method in the attached PDF"*). Project assistants edit a sibling working draft and Margin diffs, backs up, and writes back with green highlights and a **View Changes** link; write *"answer only, do not edit"* when you only want discussion.
+- Snapshots of sent attachments are stored locally per document. Standalone non-Codex assistants receive locally extracted text (via PDFKit / macOS Spotlight importers) within the 180 KB limit.
 
-### 关联笔记、侧栏和截图
+### Linked Notes, Resizable Sidebar & Reference Screenshots
+- Click local Markdown links to open target notes in the same window, supporting relative paths, heading anchors, and `#L56-L78` line ranges. Open **Linked Notes** (toolbar or bottom of document) to inspect outgoing links, backlinks, mutual links, and suggested related notes, or copy a ready-to-paste Markdown link.
+- Drag the divider between the reader and sidebar to resize (double-click to reset). Paste or drag up to 8 reference images (48 MB total per round) into chat, text notes, or image region notes.
+- Interrupted project jobs keep their working draft on disk; reopen the document and click **Check Working Draft → Verify & Apply** to safely merge completed edits without re-running the model.
 
-- 单击本地 Markdown 链接在同一窗口打开笔记。标题锚点和行号可定位原文。工具栏和文末的 **关联笔记** 列出正向、反向、相互引用和相关建议。搜索标题或文件名，点击复制图标可取得 Markdown 引用。
-- 左右拖动分隔线调整侧栏宽度，双击恢复默认。聊天框、批注和框选区域支持粘贴或拖入参考图。每条最多 8 张，本轮图片合计最多 48 MB。脚本和数据文件不会出现在关联笔记中。
-- 项目任务中断时保留工作稿。重新打开原文后点 **检查工作稿 → 核对并写回**，只核对原请求，不重新发送。原文或批注版本变化时请手动对照。
+### Work Continuously While Waiting
+- While an assistant is running, continue switching threads, adjusting models or reasoning effort, editing shared conventions (`pins`), adding new annotations, or editing source.
+- Press **`⌘N`** to start a parallel thread in the same document, or hit Enter / **Queue** in the same thread to enqueue one follow-up prompt (auto-sent only if the previous turn succeeds and the text hasn't changed).
+- New annotations added during a batch run stay unlocked; non-overlapping manual edits and assistant edits merge automatically, while conflicts preserve your manual edits and notes.
 
-### ⚡ 等待回复时继续操作
-- 等待助手响应期间，仍可切换历史会话、调整模型与推理档位、修改文档约定、继续添加批注或编辑源码（新配置从下次提交生效）。
-- 按 **⌘N** 在同一文档里另开并行会话，点时钟按钮查看进行中的任务与新结果；停止等待仅作用于当前会话。
-- 同一会话中按回车或点“排队”可预提交一条追问（点气泡“取消”取回），上一轮成功且正文未变时自动发送。
-- 同一文档一次处理一批批注，期间可继续新增批注；手动修改与助手改文互不重叠时自动合并，冲突时保留手动编辑与原批注。
+### Models & Reasoning Effort
+- Click the assistant selector below the chat box to switch between **Antigravity**, **Codex**, and **WorkBuddy (CodeBuddy)**. Available models and reasoning levels are queried from the active Orca workspace (falling back offline to `src/provider-models.json`).
+- Selections are saved per document conversation without changing system defaults.
 
-### 🧠 模型与推理强度
-- 点击对话框下方助手名可在 **Antigravity**、**Codex**、**WorkBuddy（CodeBuddy）** 间切换。模型和推理档位按当前 Orca 工作区动态查询，离线时回退至 `src/provider-models.json` 参考列表。
-- 设置随当前文档会话保存，不修改系统或供应商默认值；切换模型/档位后的首次发送会在同一项目中新建对应会话，切回原配置可继续原会话。
+### Reading, Annotations & Diff Review
+- Supports collapsible YAML frontmatter, bidirectional footnote jumps, GitHub/Obsidian callouts, and `$...$`, `$$...$$`, `\(...\)`, `\[...\]`, `equation`, and `align` math environments.
+- Source mode (`⌘E`) auto-saves after ~0.23s idle (or ~1s during continuous typing) and flushes before switching windows, submitting batches, or quitting.
+- Notes are selected by default and unchecked selections persist to the next round. Batch processing writes directly to the manuscript with local green highlights—confirm or revert individual hunks in the **Changes** tab. Heading-anchored notes match section edits cleanly, displaced edits match flexible verbatim/description receipts, and every pending note also provides a one-click **`✓` Resolve** button.
 
-### 📝 阅读、批注与差异审阅
-- 支持折叠 YAML Frontmatter、脚注双向跳转、常用 Callout 提示框，以及 `$...$`、`$$...$$`、`\(...\)`、`\[...\]`、`equation`、`align` 等数学环境。
-- 连续编辑源码停顿约 0.23 秒自动写回，持续输入约每秒保存；切换窗口、提交批注或退出前自动完成落盘。
-- 批注默认全选，取消勾选会记住到下一轮。“统一处理”直接写回当前文稿并以绿标标示新改动，可在“改动”页定位、逐条确认或单独撤回。绿标仅存本机，不污染原始 Markdown。
+### Terminology Lookup & A4 PDF Export
+- Click dotted terms or equations containing known symbols to open the definition card (switch between multiple symbols in one equation), jump to the definition, ignore false positives, edit inline, request a plain-language **AI Brief**, or ask the assistant in chat.
+- Open **`⌘Y` → Terms & Symbols** to search terms and LaTeX symbols (`γ` or `\gamma`), or run **AI Extract** to build a cached local glossary for the manuscript without modifying the `.md` file.
+- Choose **Save → Export PDF…** (or **`⌘P`**) for A4 paginated PDF output preserving figures, KaTeX equations, and expanded glossaries without chat, annotations, or UI highlights.
 
-### 💡 术语速查与 PDF 导出
-- 点击虚线术语或含已知符号的公式即可在浮窗查看释义（多符号公式支持浮窗内切换），支持**跳到定义处、忽略此词、直接编辑释义、点击「AI 简释」生成简短通俗解读**，或点「追问助手」。
-- 默认仅在本机识别术语表、明确定义句与括号缩写；划选正文或源码后点“查词”可手写或用 AI 生成释义并收录。
-- 左栏 **「AI 提取」** 会结合全文为术语、前置概念和符号生成简洁直白的释义——**优先说明一般语义下怎么理解，尽量少用公式与推导**，仅在本文用法特殊或为自定义记号时简短补充。所有收录、忽略与 AI 缓存均保存在本机草稿，不写入 Markdown 或 PDF。
-- **保存 → 导出 PDF…**（或 **⌘P**）导出 A4 排版 PDF，保留配图、公式与完整术语表，不含聊天、批注与绿标。
+### External Edits & Conflict Protection
+- Review state is linked by canonical local file path. When an external editor modifies the file, Margin prompts to **Reload & Migrate Notes**; edits made while closed sync on next open.
+- Disjoint changes merge automatically; overlapping conflicts let you pick which version to keep while backing up the other locally.
 
-### 🔄 外部修改与冲突保护
-- 应用按规范化的本地路径关联审阅记录。外部编辑器修改文件后，顶部提示“重新加载并迁移批注”；关闭期间的修改在下次打开时一并同步。
-- 不同位置的改动可自动合并；同一位置冲突时由你选择保留哪一份，另一份自动存入本机备份。
+### Orca Review, Workspace Matching & Figures
+- For batch edits, Margin writes a temporary sibling working draft (`*.margin-*.md`) so relative image and note links remain intact, validates diffs and new images, backs up the original, writes back atomically, and cleans up once saved.
+- **Image Region Annotations & Copy**: Click any figure to open the lightbox viewer with zoom and **`⌘C`** copy; press **`C`** to box-select local regions. On submission, Margin renders numbered red-box reference images for the Orca assistant and constrains edits to the selected regions.
+- Requesting a figure (e.g., *"plot a curve illustrating this equation"*) invokes the project's `nature-figure` skill to output crisp PNG or SVG files under `figures/` (loaded at raw bytes without JPEG re-encoding, up to 32 MB each).
+- Click the workspace header in the sidebar to inspect directory, branch, Git worktree, or member-repo bindings, or switch to standalone CLI mode for files outside Orca projects.
 
-### 🐳 基于 Orca 审稿、项目匹配与配图
-- 批量处理时，Margin 将包含未保存编辑的完整 Markdown 写入文稿同目录临时工作稿（保留相对路径），由 Orca 助手直接修改；Margin 校验本地改动与配图可读性后备份并写回原稿，正文与审阅状态都已保存后清理工作稿。
-- **图片局部批注与原图复制**：点击正文中的图片打开大图查看器，默认支持缩放预览与 **`⌘C` / 按钮直接复制原图**；按下 **`C`**（或点「框选批注」）进入框选模式，拖拽圈出任意局部区域即可输入修改或批注说明。所有局部批注会统一汇入批注列表并在图上以编号框回显；批量提交时，Margin 自动生成带编号红框的临时参考图连同坐标一并交给 Orca 助手，明确约束仅修改框选区域、其余部分保持不变（支持原地更新原图或生成新版本文件，任务结束后自动清理参考图）。
-- 在批注中写明需要绘图（如“画一张曲线图”或“用图解释这个概念”）时，Margin 会请求助手利用项目可用的绘图工具生成 PNG 或 SVG 存入 `figures/` 目录并以相对路径插入。PNG / SVG 按原始字节加载，单张上限 32 MB。
-- 点击侧栏顶部项目名可核对目录、分支与 Orca 工作区（支持 Git worktree 与成员仓库匹配）；项目外普通文件与内置示例支持独立会话。
-
-### 💾 本地数据与安全边界
-- 默认仅发送本轮任务与必要上下文；Orca 模式下 120 KB 上限仅计本轮要求与摘录（正文以完整文件提供），独立会话文本上限 180 KB，超限提示且不静默截断。
-- 草稿、会话关联与原稿备份保存在本机 `~/Library/Application Support/Margin/` 下的 `Drafts`、`Sessions` 、`Backups`、`Attachments` 与 `Recoveries`（未加密）。支持 UTF-8 文本，Markdown 最大 4 MB。本地临时签名，未经 Apple 公证。
+### Local Data & Boundaries
+- Only the current task and necessary context are sent. In Orca mode, the 120 KB limit covers only instructions and excerpts (the manuscript is read from disk); standalone mode has a 180 KB input limit and warns rather than silently truncating.
+- Drafts, session links, backups, attachments, and recoveries are stored locally (unencrypted) under `~/Library/Application Support/Margin/`. Supports UTF-8 Markdown up to 4 MB. Built for Apple Silicon on macOS 14+ with local ad-hoc signing (not Apple-notarized).
 
 ---
 
-## 🛠️ 构建与测试
+## Build and Test
 
-> 环境要求：macOS 14+ (Apple Silicon)、Node.js、Swift 编译器（`swiftc`）。`src/vendor/` 已内置离线打包的 `markdown-it`、`KaTeX`、WOFF2 字体、`jsdiff` 及原始许可。
+> Requirements: macOS 14+ (Apple Silicon), Node.js, and Swift compiler (`swiftc`). Offline copies of `markdown-it`, `KaTeX`, WOFF2 fonts, `jsdiff`, and their licenses are vendored in `src/vendor/`.
 
-### 1. 构建 macOS 应用（输出至 `.build/Margin.app`）
+### 1. Build the macOS App (`.build/Margin.app`)
 
 ```sh
 ./build.sh
 ```
 
-### 2. 构建独立离线网页演示（输出至 `Margin.html`，完整功能请使用 macOS 应用）
+### 2. Build the Standalone Web Demo (`Margin.html`)
 
 ```sh
 node src/build.js
 ```
 
-### 3. 运行全量离线测试套件
+### 3. Run the Offline Test Suite
 
-以下测试不发起真实模型请求（测试目录仅用于合成文件读写，请勿指向真实文稿目录）：
+The tests below make no live model requests (always point scratch test directories to `.build/`, never real document folders):
 
 ```sh
-./tests/workspaces.sh  # 工作区匹配、并发任务与术语 AI 离线桩测试
+./tests/skills.sh
+./tests/backlinks.sh
+./tests/rename.sh
+./tests/jobs.sh
+./tests/recovery.sh
+./tests/workspaces.sh
 ./tests/comment-images.sh
 ./tests/chat-images.sh
 ./tests/chat-files.sh
 ./tests/note-links.sh
-./tests/recovery.sh
 swiftc -D MARGIN_TEST native/*.swift tests/NativeChecks.swift -o .build/mac-check
 for t in mac blocks project position reading review terms models; do
   .build/mac-check "$PWD/.build/Margin.html" "$PWD/.build/qa2" "tests/$t.js"
 done
 ```
 
-> `tests/live.js` 与 `tests/live-chat.js` 另需真实模型调用。
+> `tests/live.js` and `tests/live-chat.js` require real model calls.
 
 ---
 
-## ⚖️ 软件许可与第三方声明
+## License and Third-Party Notices
 
-- **Margin 项目许可**：© 2026 Matthew-ymz。Margin 自有源码与资源采用 **[PolyForm Strict License 1.0.0](LICENSE)**（[官方英文原文](https://polyformproject.org/licenses/strict/1.0.0)），属于**源码可见（Source-Available）**许可，非 OSI 认证的开源许可证。
-  - ✅ 允许个人非商业使用，以及教育机构、公共研究机构等条款列明机构的非商业使用；
-  - ❌ 未经作者另行书面授权，禁止商业使用；
-  - ❌ 本许可不授予修改软件、制作衍生作品或再分发软件的权利。
-  - 构建出的 `Margin.app/Contents/Resources/` 目录中同步附带 `LICENSE.txt`。
-- **第三方组件与字体许可**：`src/vendor/` 内的 `markdown-it`（MIT）、`KaTeX`（MIT）、`KaTeX Fonts`（SIL OFL 1.1）与 `jsdiff`（BSD-3-Clause）均保留其原始许可与版权声明，详见 [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md)。
-- **第三方商标免责**：Margin 为独立开发的本地客户端，仅在本机按需调用外部命令行工具，不捆绑或分发任何第三方助手代码；文中提及的 Orca、Antigravity、Codex、WorkBuddy、CodeBuddy、Apple、macOS 等名称与商标归各自权利人所有。
+- **Margin Project License**: © 2026 Matthew-ymz. Margin's own source code and assets are licensed under the **[PolyForm Strict License 1.0.0](LICENSE)** ([official text](https://polyformproject.org/licenses/strict/1.0.0)), a **Source-Available** license (not an OSI-approved open-source license).
+  - ✅ Permitted: Personal non-commercial use, and non-commercial use by educational and public research institutions as specified in the license.
+  - ❌ Prohibited without separate written permission: Commercial use.
+  - ❌ Not granted: Rights to modify, create derivative works, or redistribute the software.
+  - Built bundles include `LICENSE.txt` inside `Margin.app/Contents/Resources/`.
+- **Third-Party Components & Fonts**: `markdown-it` (MIT), `KaTeX` (MIT), `KaTeX Fonts` (SIL OFL 1.1), and `jsdiff` (BSD-3-Clause) inside `src/vendor/` retain their original licenses and copyright notices; see [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
+- **Trademark Disclaimer**: Margin is an independent local client that invokes external CLIs on demand and bundles no third-party assistant code. Orca, Antigravity, Codex, WorkBuddy, CodeBuddy, Apple, and macOS are trademarks of their respective owners.
