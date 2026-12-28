@@ -1,7 +1,91 @@
 import Cocoa
 import WebKit
 
-@MainActor final class TabStrip:NSView {
+@MainActor final class TabTitleButton:NSButton {
+    var rename:(()->Void)?
+    override func rightMouseDown(with event:NSEvent){rename?()}
+    override func mouseDown(with event:NSEvent){
+        if event.modifierFlags.contains(.control){rename?()}
+        else{super.mouseDown(with:event)}
+    }
+}
+
+@MainActor final class TabStrip:NSView,NSTextFieldDelegate {
+    private weak var selectedButton:TabTitleButton?
+    private(set) var editor:NSTextField?
+    private var submitting=false
+
+    func beginRename(_ tab:WindowController){
+        guard let group=parentGroup,group.tabs.contains(where:{$0===tab}),!submitting else{return}
+        if group.selected !== tab{group.select(tab)}
+        guard tab.ready,tab.store.canRename,let file=tab.store.path,
+              let button=selectedButton,let cell=button.superview else{
+            tab.notice("请打开本地 Markdown 文稿后再重命名。");return
+        }
+        if editor != nil{return}
+        let suffix=NSTextField(labelWithString:"."+file.pathExtension)
+        suffix.font = .systemFont(ofSize:12);suffix.textColor = .secondaryLabelColor
+        suffix.sizeToFit()
+        suffix.setFrameOrigin(NSPoint(x:cell.bounds.width-32-suffix.frame.width,y:7))
+        let input=NSTextField(string:file.deletingPathExtension().lastPathComponent)
+        input.frame=NSRect(x:6,y:3,width:max(42,suffix.frame.minX-9),height:24)
+        input.font = .systemFont(ofSize:13);input.bezelStyle = .roundedBezel
+        input.cell?.usesSingleLineMode=true;input.cell?.isScrollable=true
+        input.focusRingType = .exterior
+        input.setAccessibilityLabel("文稿文件名")
+        input.toolTip="回车保存，Esc 取消。自动更新其他 Markdown 文稿中指向此文件的链接。"
+        input.delegate=self
+        button.isHidden=true;editor=input;extensionLabel=suffix
+        cell.addSubview(suffix);cell.addSubview(input)
+        input.selectText(nil)
+    }
+    private weak var extensionLabel:NSTextField?
+    private func endRename(focus:Bool){
+        guard let editor else{return}
+        editor.delegate=nil;self.editor=nil;submitting=false
+        editor.removeFromSuperview();extensionLabel?.removeFromSuperview()
+        selectedButton?.isHidden=false
+        if focus,let tab=parentGroup?.selected{window?.makeFirstResponder(tab.web)}
+    }
+    func controlTextDidEndEditing(_ notification:Notification){
+        guard let input=notification.object as? NSTextField,input===editor,!submitting else{return}
+        endRename(focus:false)
+    }
+    func control(_ control:NSControl,textView:NSTextView,doCommandBy command:Selector)->Bool{
+        guard control===editor,!textView.hasMarkedText() else{return false}
+        if command == #selector(NSResponder.cancelOperation(_:)){
+            if !submitting{endRename(focus:true)}
+            return true
+        }
+        if command == #selector(NSResponder.insertNewline(_:)){
+            commitRename();return true
+        }
+        return false
+    }
+    func commitRename(){
+        guard let input=editor,let tab=parentGroup?.selected,!submitting else{return}
+        let name=input.stringValue
+        if name==tab.store.path?.deletingPathExtension().lastPathComponent{endRename(focus:true);return}
+        submitting=true
+        input.isEditable=false
+        tab.web.callAsyncJavaScript("return await renameDocument(name)",arguments:["name":name],in:nil,in:.page){[weak self,weak tab,weak input] result in
+            guard let self,let tab else{return}
+            let error:String
+            if case .success(let message)=result,let message=message as? String{error=message}
+            else{error="未能确认重命名结果，请检查文稿。"}
+            if !error.isEmpty{tab.notice(error)}
+            guard let input,self.editor===input else{return}
+            if error.isEmpty{self.endRename(focus:true)}
+            else{
+                // selectText can end a previous field-editor session. Keep the
+                // blur handler suspended until AppKit has focused the retry.
+                input.isEditable=true
+                input.selectText(nil)
+                self.submitting=false
+            }
+        }
+    }
+
     let scroller=NSScrollView()
     let row=NSView()
     let add=NSButton()
@@ -28,7 +112,9 @@ import WebKit
     @objc func newTab(){parentGroup?.chooseFile()}
     @objc func activateTab(_ b:NSButton){
         guard let group=parentGroup,group.tabs.indices.contains(b.tag) else{return}
-        group.select(group.tabs[b.tag])
+        let tab=group.tabs[b.tag]
+        if group.selected===tab,tab.store.canRename{beginRename(tab)}
+        else{group.select(tab)}
     }
     @objc func closeTab(_ b:NSButton){
         guard let group=parentGroup,group.tabs.indices.contains(b.tag) else{return}
@@ -43,6 +129,7 @@ import WebKit
     }
     func update(){
         guard let group=parentGroup else{return}
+        endRename(focus:false)
         row.subviews.forEach{$0.removeFromSuperview()}
         let names=group.tabs.map{$0.store.label}
         var x:CGFloat=0
@@ -51,7 +138,7 @@ import WebKit
             let view=NSView();view.wantsLayer=true
             let same=names.filter{$0==tab.store.label}.count>1
             let title=tab.store.label+(same ? " · "+(tab.store.path?.deletingLastPathComponent().lastPathComponent ?? ""):"")
-            let pick=NSButton(title:" "+title,target:self,action:#selector(activateTab(_:)))
+            let pick=TabTitleButton(title:" "+title,target:self,action:#selector(activateTab(_:)))
             pick.font = .systemFont(ofSize:13,weight:current ? .medium:.regular)
             pick.isBordered=false;pick.bezelStyle = .toolbar
             pick.cell?.lineBreakMode = .byTruncatingMiddle
@@ -59,6 +146,11 @@ import WebKit
             pick.image=NSImage(systemSymbolName:"doc.text.fill",accessibilityDescription:nil)
             pick.contentTintColor=current ? .controlAccentColor:.secondaryLabelColor
             pick.tag=i;pick.toolTip=tab.store.path?.path ?? title
+            if current{selectedButton=pick}
+            if tab.store.canRename{
+                pick.rename={ [weak self,weak tab] in if let tab{self?.beginRename(tab)} }
+                pick.toolTip=(tab.store.path?.path ?? title)+"\n"+(current ? "点击或右键重命名":"点击切换，右键重命名")
+            }
             pick.setAccessibilityLabel(title+(current ? "，当前标签页":""))
             let width=min(268,max(112,pick.intrinsicContentSize.width+48))
             view.frame=NSRect(x:x,y:5,width:width,height:30)
@@ -136,6 +228,15 @@ import WebKit
         NSApp.activate(ignoringOtherApps:true)
         owner?.remember(tab.store.path);tab.checkFile()
         tab.js("fitMath();markers();trackChapter();refreshNoteFooter()")
+    }
+    func renamed(_ tab:WindowController){
+        let wasEditing=strip.editor != nil
+        strip.update()
+        if selected===tab {
+            window.representedURL=tab.store.path
+            window.title=tab.store.label+" — Margin"
+            if wasEditing{window.makeFirstResponder(tab.web)}
+        }
     }
     func chooseFile(){owner?.chooseFiles(in:self)}
     func close(_ tab:WindowController){

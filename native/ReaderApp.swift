@@ -8,6 +8,7 @@ final class ReaderApp:NSObject,NSApplicationDelegate,NSMenuDelegate {
     private var started=false
     private var pending:[URL]=[]
     private var quitting=false
+    var renaming=false
     #if WINDOW_CHECK
     private let defaults=UserDefaults(suiteName:"local.margin.test.windows")!
     #else
@@ -32,6 +33,17 @@ final class ReaderApp:NSObject,NSApplicationDelegate,NSMenuDelegate {
         #if !WINDOW_CHECK
         NSDocumentController.shared.noteNewRecentDocumentURL(url)
         #endif
+    }
+    func renamed(_ tab:WindowController,from old:URL){
+        defaults.set(recentURLs.map{$0.path}.filter{$0 != old.path},forKey:listKey)
+        remember(tab.store.path)
+        tab.group?.renamed(tab)
+        for other in windows where other !== tab && other.ready {
+            other.js("invalidateNoteLinks()")
+        }
+    }
+    @objc func renameDocument(){
+        if let tab=current{tab.group?.strip.beginRename(tab)}
     }
     func history()->[Object]{
         recentURLs.map{ url in
@@ -179,6 +191,7 @@ final class ReaderApp:NSObject,NSApplicationDelegate,NSMenuDelegate {
         item(file,"新会话",#selector(newConversation),"n",self)
         item(file,"打开示例",#selector(sample),"",self)
         file.addItem(.separator())
+        item(file,"重命名…",#selector(renameDocument),"R",self)
         item(file,"保存文档",#selector(save),"s",self)
         item(file,"导出 Markdown 副本…",#selector(copyFile),"S",self)
         item(file,"导出 PDF…",#selector(exportPDF),"p",self)

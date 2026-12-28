@@ -27,8 +27,10 @@ import WebKit
    let original="原始段落。\n"
    try Data(original.utf8).write(to:file)
    let mode=CommandLine.arguments[3]
+   try Data(mode.utf8).write(to:root.appendingPathComponent("mode"))
+   let interrupted=["interrupt","shared-interrupt","race"].contains(mode)
    let offline=root.appendingPathComponent("offline")
-   try Data().write(to:mode=="interrupt" ? offline:root.appendingPathComponent("pending"))
+   try Data().write(to:interrupted ? offline:root.appendingPathComponent("pending"))
    try await load()
    if mode=="chat"{
     print(try await run("""
@@ -47,7 +49,21 @@ import WebKit
     return 1
    """)
    }
-   if mode=="interrupt"{
+   if ["wrong-id","wrong-session","failed","unproven","refused","fenced","bad-history","unchanged"].contains(mode) {
+    let tickets=PendingRevision.list(file,root)
+    let text=try saved()
+    precondition(text==original && tickets.count==1 && tickets[0].resultHash==nil)
+    print(try await run("""
+      if(!mac.error||doc.rev!==1||doc.notes.length!==1||mac.recoveries.length!==1)throw Error('unsafe acceptance')
+      await recoverRevision(mac.recoveries[0])
+      if(!mac.error||doc.rev!==1||doc.notes.length!==1||mac.recoveries.length!==1)throw Error('unsafe recovery')
+      return mac.error
+    """))
+    let stillOriginal=try saved(),calls=try String(contentsOf:root.appendingPathComponent("sends"),encoding:.utf8)
+    precondition(stillOriginal==original && calls=="send\n" && PendingRevision.list(file,root).count==1)
+    print("PASS",mode);exit(0)
+   }
+   if interrupted{
     let originalDisk=try saved()
     let pending=PendingRevision.list(file,root)
     precondition(originalDisk==original && pending.count==1 && pending[0].request=="r1")
@@ -56,12 +72,26 @@ import WebKit
     precondition(late==original)
     try fm.removeItem(at:offline)
     try await load()
+    if mode=="race" {
+     let id=pending[0].id
+     let result=try AssistantJob().recover(pending[0],file:file,root:root,markdown:original)
+     try Data("助手继续编辑了工作稿。".utf8).write(to:sibling)
+     print(try await run("""
+        try{await bridge('commit',{text:revised,recovery:id})}
+        catch(e){if(issue(e).includes('工作稿另有更新'))return 'late change blocked before commit';throw e}
+        throw Error('stale work written')
+     """,["revised":result["revised"] as! String,"id":id]))
+     let unchanged=try saved()
+     precondition(unchanged==original && PendingRevision.list(file,root).count==1)
+     print("PASS",mode);exit(0)
+    }
     print(try await run("""
      await untilCheck(()=>mac.recoveries.length===1&&!$('#recoveryBar').hidden)
      await batchButton()
      if(!dialog.open||!$('#retryBatch'))throw Error('duplicate submission not intercepted')
      $('#closeD').click()
      const ticket=mac.recoveries[0]
+     if(!await renameDocument('等待恢复')||doc.name!=='note.md')throw Error('detached pending revision')
      doc.notes[0].body='changed'
      await recoverRevision(ticket)
      if(doc.rev!==1||!doc.notes.length)throw Error('stale selection changed')
@@ -74,11 +104,32 @@ import WebKit
    }
    print(try await run("""
     if(!await checkpoint())throw Error('checkpoint')
-    if(doc.rev!==2||doc.notes.length||mac.reports[0]?.rev!==2||mac.unread.length!==1||!historyStack.at(-1)?.auto)throw Error('review '+mac.error)
+    if(doc.rev!==2||doc.notes.length||(mode==='no-name'?mac.reports.length:mac.reports[0]?.rev!==2)||mac.reports[0]?.text.includes('不相关的回复')||mac.unread.length!==1||!historyStack.at(-1)?.auto)throw Error('review '+mac.error)
     return 'Verified report, green mark, undo and revision'
-   """))
+   """,["mode":mode]))
    let final=try saved(), calls=try String(contentsOf:root.appendingPathComponent("sends"),encoding:.utf8)
    precondition(final=="改写后的段落。\n" && calls=="send\n" && PendingRevision.list(file,root).isEmpty)
+   if mode=="rename"{
+    let renamed=root.appendingPathComponent("改名后.md")
+    print(try await run("""
+     const error=await renameDocument('改名后')
+     if(error||doc.name!=='改名后.md'||!await checkpoint())throw Error('rename '+error)
+     return 'Renamed after a successful batch'
+    """))
+    let info=try host.store.open(renamed)
+    print(try await run("""
+     nativeReceive(info)
+     await untilCheck(()=>!mac.lookup)
+     noteEdit({start:0,quote:'改写后的段落。'});$('#bodyText').value='再改写';$('#ok').click()
+     await batchButton()
+     await untilCheck(()=>!mac.jobs.size)
+     if(doc.rev!==3||doc.notes.length||mac.error)throw Error('batch after rename '+mac.error)
+     return 'Reopened and committed a second batch in the original session'
+    """,["info":info]))
+    let body=try String(contentsOf:renamed,encoding:.utf8)
+    let launches=try String(contentsOf:root.appendingPathComponent("launches"),encoding:.utf8)
+    precondition(body=="第二轮改文。\n" && launches=="launch\n" && !fm.fileExists(atPath:file.path) && PendingRevision.list(renamed,root).isEmpty)
+   }
    print("PASS",mode)
    exit(0)
   }catch{print(error.localizedDescription,(error as NSError).userInfo);exit(2)}

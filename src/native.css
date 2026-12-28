@@ -108,3 +108,7 @@ dialog.imageZoom{width:fit-content;max-width:96vw;max-height:96vh}
 [data-reveal-revision]{color:var(--link);font-size:12px;padding:5px}
 [data-restore-revision]{font-size:12px;padding:7px 10px}
 .projectInfo:has([data-restore-revision]) .row{margin-top:10px}
+.resolveMini{flex:none;padding:4px;color:var(--sub);opacity:.45;transition:opacity .12s,color .12s}
+.resolveMini svg{width:14px;height:14px}
+.pickRow:hover .resolveMini,.resolveMini:focus-visible{opacity:1}
+.resolveMini:hover{color:var(--good)}

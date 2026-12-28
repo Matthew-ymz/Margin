@@ -65,6 +65,7 @@ struct PendingRevision:Codable,Sendable {
     let agent:String,session:String,thread:String,binding:String,selection:ReviewSelection
     let created:Date
     var request:String?
+    var promptSeen:Bool?
     var resultHash:String?
     var answer:String?
 
@@ -122,10 +123,13 @@ struct PendingRevision:Codable,Sendable {
     mutating func finish(_ root:URL,answer:String,revised:String)throws{
         self.answer=answer;resultHash=Self.hash(revised);try save(root)
     }
-    func acknowledge(_ root:URL)throws{
+    func verifyResult()throws{
         guard let resultHash,Self.hash(try read())==resultHash else{
             throw MarginError.message("工作稿另有更新，已保留。")
         }
+    }
+    func acknowledge(_ root:URL)throws{
+        try verifyResult()
         try FileManager.default.removeItem(at:url)
         try FileManager.default.removeItem(at:recordURL(root))
     }

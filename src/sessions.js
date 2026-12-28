@@ -19,18 +19,18 @@ function resetSession(saved){
  mac.model=Number.isInteger(saved?.model)&&modelNames[saved.model]?saved.model:0
 }
 function snapshotThread(){
- return {id:mac.thread,chat:doc.chat,who,model:mac.model,linked:mac.linked,choices:structuredClone(mac.choices),ref,draft,draftImages,draftFiles,topic:mac.topic,error:mac.error,isolated:mac.isolated}
+ return {id:mac.thread,chat:doc.chat,who,model:mac.model,linked:mac.linked,choices:structuredClone(mac.choices),ref,draft,draftImages,draftFiles,draftSkills,topic:mac.topic,error:mac.error,isolated:mac.isolated}
 }
 function activateThread(id){
  if(mac.committing||mac.syncing)return
  const picked=mac.threads.find(t=>t.id===id)
  const old=snapshotThread()
  mac.threads=mac.threads.filter(t=>t.id!==id)
- if(mac.inflight||old.error||old.chat.length||old.ref||old.draft||old.draftFiles.length||chatHasImages(old.draftImages)||Object.keys(old.linked).length)mac.threads.unshift(old)
+ if(mac.inflight||old.error||old.chat.length||old.ref||old.draft||old.draftFiles.length||old.draftSkills.length||chatHasImages(old.draftImages)||Object.keys(old.linked).length)mac.threads.unshift(old)
  mac.topic=picked?.topic||'';mac.thread=picked?.id||freshID();mac.linked=picked?.linked||{};mac.choices=structuredClone(picked?.choices||mac.choices);mac.done=''
  who=picked?.who??who;mac.model=picked?.model??mac.model
  mac.isolated=picked?.isolated??mac.isolated
- draft=picked?.draft||'';draftImages=picked?.draftImages||[];draftFiles=picked?.draftFiles||[];ref=picked?.ref||'';doc.chat=picked?.chat||[];mac.error=picked?.error||''
+ draft=picked?.draft||'';draftImages=picked?.draftImages||[];draftFiles=picked?.draftFiles||[];draftSkills=copiedSkills(picked?.draftSkills);ref=picked?.ref||'';doc.chat=picked?.chat||[];mac.error=picked?.error||''
  // Undoing an edit should never switch the active conversation.
  for(const item of historyStack)item.before.chat=doc.chat
  if(dialog.open)dialog.close()
@@ -133,6 +133,7 @@ function contextOptions(){
  const refs=selectedPending().reduce((sum,n)=>sum+(n.attachments?.length||0),0)
  modal('共享上下文',`<div class="projectInfo"><strong>${esc(p?.name||'独立会话')} · ${esc(doc.name)}</strong>
  <p>${p?'助手直接读取完整文稿。发给 Orca 的消息只列文件位置和本轮要求。':'独立会话会发送完整正文。'}</p>
+ ${draftSkills.length?'<p>本轮技能　'+draftSkills.map(s=>esc('/'+s.name)).join('、')+' · '+esc(skillTransport())+'</p>':''}
  ${draftFiles.length?'<p>本轮文件　'+draftFiles.map(f=>esc(f.name)).join('、')+'</p>':''}
  ${draftImages.length?'<p>本条聊天消息将附上 '+draftImages.length+' 张图片。</p>':''}
  ${refs?'<p>统一处理将带上已勾选批注的 '+refs+' 张参考图，不会附带聊天文件或图片。</p>':''}</div>
@@ -150,7 +151,7 @@ function contextOptions(){
 }
 function nativeSend(){
  if(chatImports.has(draftImages))return toast('附件正在添加，请稍后发送。')
- if((!draft.trim()&&!draftImages.length&&!draftFiles.length)||mac.committing||mac.syncing)return
+ if((!draft.trim()&&!draftImages.length&&!draftFiles.length&&!draftSkills.length)||mac.committing||mac.syncing)return
  if(mac.inflight?.next)return toast('已有一条消息在排队，当前输入已保留。')
  if(mac.inflight?.canceled)return toast('正在停止，请稍后发送。')
  if(mac.remote)return syncExternal().then(ok=>{if(ok)return nativeSend()})

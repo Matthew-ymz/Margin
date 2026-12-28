@@ -1,4 +1,5 @@
 import Cocoa
+import Darwin
 import CryptoKit
 import ImageIO
 import UniformTypeIdentifiers
@@ -12,6 +13,18 @@ final class Documents {
     private func hash(_ bytes:Data)->String { SHA256.hash(data:bytes).map {String(format:"%02x",$0)}.joined() }
     private(set) var path:URL?
     private var base:Data?
+    // Keep the optional UTF-8 signature outside review coordinates. AppKit
+    // JSON conversion can strip a leading U+FEFF from a nested string.
+    private static let bom:[UInt8]=[0xef,0xbb,0xbf]
+    static func decoded(_ data:Data)->String?{
+        String(data:data.dropFirst(data.starts(with:bom) ? 3:0),encoding:.utf8)
+    }
+    private func fileBytes(_ raw:String)->Data{
+        var data=Data()
+        if base?.starts(with:Self.bom)==true{data.append(contentsOf:Self.bom)}
+        data.append(contentsOf:raw.utf8)
+        return data
+    }
     private var typingRevision:Int?
     private(set) var id="sample"
     private(set) var key=UUID().uuidString
@@ -39,7 +52,7 @@ final class Documents {
             let max=ext=="json" ? 24*1024*1024 : 4*1024*1024
             guard attr.isRegularFile==true,(attr.fileSize ?? Int.max)<=max else {throw MarginError.message("仅支持 4 MB 内的 Markdown 和 24 MB 内的记录。")}
             let data=try Data(contentsOf:url)
-            guard data.count<=max,let str=String(data:data,encoding:.utf8),!str.contains("\0") else {throw MarginError.message("请用 UTF-8 保存文档后再打开。")}
+            guard data.count<=max,let str=Self.decoded(data),!str.contains("\0") else {throw MarginError.message("请用 UTF-8 保存文档后再打开。")}
             if ext=="json" {
                 guard let obj=(try? JSONSerialization.jsonObject(with:data)) as? Object,obj["format"] as? String=="margin/1" else {throw MarginError.message("请选择 Margin 导出的审阅记录。")}
             }
@@ -55,8 +68,13 @@ final class Documents {
         }
         let (saved,migrated)=readState(id:nextID,legacy:url != nil && url?.pathExtension.lowercased() != "json" ? nextID:nil,disk:content)
         path=url;base=bytes;id=nextID;key=UUID().uuidString
+        sessionIdentity=nil
+        if saved.contains("\"sessionIdentity\""),let record=try? JSONSerialization.jsonObject(with:Data(saved.utf8)) as? Object {
+            sessionIdentity=record["sessionIdentity"] as? String
+        }
         typingRevision=nil
-        return ["key":key,"name":label,"sample":url==nil,"writable":writable,"text":content,"state":saved,"migrated":migrated,"diskHash":bytes.map(hash) ?? ""]
+        return ["key":key,"name":label,"sample":url==nil,"writable":writable,"text":content,"state":saved,
+                "directory":url?.deletingLastPathComponent().path ?? "","migrated":migrated,"diskHash":bytes.map(hash) ?? ""]
     }
     private func readState(id:String,legacy:String?,disk:String?) -> (String,Bool){
         var migrated=false
@@ -91,11 +109,12 @@ final class Documents {
         guard token==key else {throw MarginError.message("文档已切换，未修改之前的草稿。")}
         guard state.utf8.count<=32*1024*1024,
               var object=try JSONSerialization.jsonObject(with:Data(state.utf8)) as? Object else {throw MarginError.message("草稿过大或格式有误，请导出副本。")}
+        if let sessionIdentity{object["sessionIdentity"]=sessionIdentity}
         if writable,let base{
             object["diskHash"]=hash(base)
             // Only dirty drafts require an additional copy of their merge base.
-            if let raw=(object["doc"] as? Object)?["raw"] as? String,Data(raw.utf8) != base {
-                object["diskBase"]=String(decoding:base,as:UTF8.self)
+            if let raw=(object["doc"] as? Object)?["raw"] as? String,fileBytes(raw) != base {
+                object["diskBase"]=Self.decoded(base)
             }
         }
         try fm.createDirectory(at:root,withIntermediateDirectories:true,attributes:[.posixPermissions:0o700])
@@ -103,7 +122,7 @@ final class Documents {
     }
     func autosave(_ raw:String,state:String,revision:Int,token:String) throws {
         guard token==key,writable else{throw MarginError.message("当前文件不可写。")}
-        if Data(raw.utf8) != base {
+        if fileBytes(raw) != base {
             // Persist the draft against the previous disk version before committing.
             try checkpoint(state,token:token)
             try replace(raw,token:token,backup:revision != typingRevision)
@@ -111,6 +130,124 @@ final class Documents {
         }
         try checkpoint(state,token:token)
     }
+    // The path determines the local Drafts/Attachments keys. The session lookup
+    // retains its original namespace across renames, but only the live URL is
+    // used for workspace authorization, file I/O or assistant instructions.
+    private(set) var sessionIdentity:String?
+    var canRename:Bool { writable && path.map(NoteLink.isNote)==true }
+
+    func renameDestination(_ input:String,token:String,otherTabs:[URL])throws->URL {
+        guard key==token,canRename,let old=path else{throw MarginError.message("只能重命名已打开的 Markdown 文稿。")}
+        let suffix="."+old.pathExtension
+        var stem=input.trimmingCharacters(in:.whitespacesAndNewlines)
+        if stem.lowercased().hasSuffix(suffix.lowercased()) {
+            stem=String(stem.dropLast(suffix.count)).trimmingCharacters(in:.whitespaces)
+        }
+        guard !stem.isEmpty,stem != ".",stem != "..",
+              stem.rangeOfCharacter(from:CharacterSet(charactersIn:"/:\\").union(.controlCharacters))==nil else{
+            throw MarginError.message("请输入有效文件名，不能包含斜杠、反斜杠或冒号。")
+        }
+        let name=stem+suffix
+        guard name.utf8.count<=255 else{throw MarginError.message("文件名太长，请缩短后再试。")}
+        if name==old.lastPathComponent{return old}
+        let parent=old.deletingLastPathComponent()
+        let dest=parent.appendingPathComponent(name,isDirectory:false)
+        guard dest.lastPathComponent==name,dest.deletingLastPathComponent().path==parent.path else{
+            throw MarginError.message("只能修改当前文件的名称。")
+        }
+        guard !otherTabs.contains(dest) else{throw MarginError.message("另一个标签页已打开同名文件。")}
+        let support=root.deletingLastPathComponent()
+        guard PendingRevision.list(old,support).isEmpty else{
+            throw MarginError.message("请先在「检查工作稿」中处理尚未写回的任务，再重命名。")
+        }
+        let nextID=hash(Data(dest.path.utf8))
+        let updated=draftURL(nextID),newAttachments=commentLibrary(nextID).folder
+        let conflict=MarginError.message("此文件夹已有同名文件，请换个名字。")
+        let caseOnly=old.lastPathComponent.caseInsensitiveCompare(name) == .orderedSame
+        if fm.fileExists(atPath:dest.path) && !caseOnly {throw conflict}
+        guard !fm.fileExists(atPath:updated.path),!fm.fileExists(atPath:newAttachments.path),
+              PendingRevision.list(dest,support).isEmpty else{
+            throw MarginError.message("这个文件名已有关联的审阅记录或附件，请换个名字以免覆盖。")
+        }
+        return dest
+    }
+
+    func rename(_ input:String,token:String,state:String,otherTabs:[URL])throws->URL {
+        let dest=try renameDestination(input,token:token,otherTabs:otherTabs)
+        guard let old=path,let base,old.path != dest.path else{return dest}
+        let name=dest.lastPathComponent,nextID=hash(Data(dest.path.utf8))
+        let previous=draftURL(id),updated=draftURL(nextID)
+        let attachments=commentImages.folder,newAttachments=commentLibrary(nextID).folder
+        let caseOnly=old.lastPathComponent.caseInsensitiveCompare(name) == .orderedSame
+        guard state.utf8.count<=32*1024*1024,
+              var record=try JSONSerialization.jsonObject(with:Data(state.utf8)) as? Object,
+              var doc=record["doc"] as? Object,doc["name"] as? String==label,
+              let raw=doc["raw"] as? String,fileBytes(raw)==base else{
+            throw MarginError.message("正文尚未保存，请先保存再重命名。")
+        }
+        doc["name"]=name;record["doc"]=doc
+        if var undo=record["undo"] as? Object,var before=undo["before"] as? Object{
+            before["name"]=name;undo["before"]=before;record["undo"]=undo
+        }
+        let identity=sessionIdentity ?? old.path
+        record["sessionIdentity"]=identity
+        record["diskHash"]=hash(base)
+        let bytes=try JSONSerialization.data(withJSONObject:record)
+        try fm.createDirectory(at:root,withIntermediateDirectories:true,attributes:[.posixPermissions:0o700])
+        let coordinator=NSFileCoordinator()
+        var error:NSError?,failure:Error?
+        coordinator.coordinate(writingItemAt:old,options:.forMoving,writingItemAt:dest,options:[],error:&error){ from,to in
+            do {
+                guard from.path==old.path,to.path==dest.path,try diskBytes()==base else{
+                    throw MarginError.message("文件已在外部更改，请重新加载后再试。")
+                }
+                // Publish the new review without overwriting any pre-existing
+                // data. If the exclusive file move fails, restore the old keys.
+                try bytes.write(to:updated,options:.withoutOverwriting)
+                var movedAttachments=false
+                do {
+                    if fm.fileExists(atPath:attachments.path) {
+                        try Self.moveExclusive(attachments,newAttachments)
+                        movedAttachments=true
+                    }
+                    try Self.moveExclusive(old,dest,caseOnly:caseOnly)
+                }catch{
+                    if movedAttachments{try Self.moveExclusive(newAttachments,attachments)}
+                    try fm.removeItem(at:updated)
+                    throw error
+                }
+                path=dest;id=nextID;key=UUID().uuidString;sessionIdentity=identity
+                try? fm.removeItem(at:previous)
+                coordinator.item(at:old,didMoveTo:dest)
+            }catch{failure=error}
+        }
+        if let failure{throw failure}
+        if let error{throw error}
+        return dest
+    }
+    private static func moveExclusive(_ from:URL,_ to:URL,caseOnly:Bool=false)throws{
+        let result=from.withUnsafeFileSystemRepresentation{ a in
+            to.withUnsafeFileSystemRepresentation{ b in renamex_np(a,b,UInt32(RENAME_EXCL)) }
+        }
+        if result==0{return}
+        let code=errno
+        if code==EEXIST {
+            // A case-insensitive volume can see the old file at both names.
+            // Never replace a distinct entry, including a symlink or hard link.
+            let parent=from.deletingLastPathComponent()
+            if caseOnly,let names=try? FileManager.default.contentsOfDirectory(atPath:parent.path),
+               names.contains(from.lastPathComponent),!names.contains(to.lastPathComponent) {
+                let intermediate=parent.appendingPathComponent(".margin-rename-"+UUID().uuidString)
+                try moveExclusive(from,intermediate)
+                do{try moveExclusive(intermediate,to)}
+                catch{try moveExclusive(intermediate,from);throw error}
+                return
+            }
+            throw MarginError.message("此文件夹已有同名文件，请换个名字。")
+        }
+        throw NSError(domain:NSPOSIXErrorDomain,code:Int(code))
+    }
+
     private func diskBytes() throws ->Data{
         guard writable,let url=path,url.resolvingSymlinksInPath()==url,
               let attr=try? url.resourceValues(forKeys:[.fileSizeKey,.isRegularFileKey]),
@@ -124,7 +261,7 @@ final class Documents {
         guard disk==base,let bytes=try? Data(contentsOf:draftURL(id)),
               let state=try? JSONSerialization.jsonObject(with:bytes) as? Object,
               let doc=state["doc"] as? Object,let raw=doc["raw"] as? String,
-              Data(raw.utf8)==disk,state["diskHash"] as? String==hash(disk) else{
+              fileBytes(raw)==disk,state["diskHash"] as? String==hash(disk) else{
             throw MarginError.message("正文和审阅记录还未同步，已保留工作稿。")
         }
     }
@@ -133,32 +270,35 @@ final class Documents {
         do{
             let now=try diskBytes()
             if now==base{return ["key":key,"status":"same"]}
-            return ["key":key,"status":"new","hash":hash(now),"text":String(decoding:now,as:UTF8.self)]
+            return ["key":key,"status":"new","hash":hash(now),"text":Self.decoded(now) ?? ""]
         }catch{return ["key":key,"status":"missing","message":error.localizedDescription]}
     }
     func adopt(_ expected:String,token:String,preserve:String?) throws {
         guard key==token else {throw MarginError.message("文档已切换。")}
         let now=try diskBytes()
         guard hash(now)==expected else{throw MarginError.message("文件刚刚又有变化，请重新加载。")}
-        if let preserve, let path, Data(preserve.utf8) != now {
+        if let preserve, let path, fileBytes(preserve) != now {
             let backups=root.deletingLastPathComponent().appendingPathComponent("Backups",isDirectory:true)
             try fm.createDirectory(at:backups,withIntermediateDirectories:true,attributes:[.posixPermissions:0o700])
             let name="local-"+UUID().uuidString+"-"+String(path.lastPathComponent.prefix(48))
-            try Data(preserve.utf8).write(to:backups.appendingPathComponent(name),options:.withoutOverwriting)
+            try fileBytes(preserve).write(to:backups.appendingPathComponent(name),options:.withoutOverwriting)
         }
         base=now;typingRevision=nil
     }
 
     func replace(_ raw:String,token:String,backup:Bool=false) throws {
         guard token==key, writable,let url=path,let previous=base else {throw MarginError.message("当前文档只支持另存。")}
-        let bytes=Data(raw.utf8)
+        let bytes=fileBytes(raw)
         guard bytes.count<=4*1024*1024 else {throw MarginError.message("修改后的文件超过 4 MB，请导出副本。")}
         let err=MarginError.message("原文件已被其他程序改动或移动。没有覆盖文件，请导出副本。")
         var error:NSError?,failed:Error?
         NSFileCoordinator().coordinate(writingItemAt:url,options:.forReplacing,error:&error){ dest in
             do {
-                guard dest.resolvingSymlinksInPath()==url,
-                      (try dest.resourceValues(forKeys:[.fileSizeKey])).fileSize==previous.count,
+                // URL resource values may still describe the previous inode
+                // immediately after an atomic write (including a rollback).
+                let attrs=try fm.attributesOfItem(atPath:dest.path)
+                guard dest.resolvingSymlinksInPath()==url,attrs[.type] as? FileAttributeType == .typeRegular,
+                      (attrs[.size] as? NSNumber)?.intValue==previous.count,
                       try Data(contentsOf:dest)==previous else {throw err}
                 if backup {
                     let backups=root.deletingLastPathComponent().appendingPathComponent("Backups",isDirectory:true)

@@ -45,6 +45,7 @@ async function recoverRevision(item){
  const base=structuredClone(doc)
  const target=new Set(item.targets),pictures=imageEntries(base.raw)
  const req={key,thread:mac.thread,workspace:item.workspace,provider,base,raw:base.raw,version:item.version,
+  directory:mac.directory,projectRoot:activeProject().path,
   selected:target,target,pictures,count:target.size,nonce:freshID(),imagePaths:noteImagePaths(base.notes.filter(n=>target.has(n.id)),pictures)}
  mac.recovering=true
  $('#work').inert=true

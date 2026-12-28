@@ -29,6 +29,7 @@ function localChatResult(req,res){
  return {...res,text:text.slice(0,start).trim(),revised}
 }
 async function commitChatChanges(req,res){
+ req.recovery=res.recovery
  if(!req.editChat||typeof res.revised!=='string'||res.revised===req.raw)return null
  // Keep annotation selection and the current conversation independent.
  if(res.revised.includes('.margin-files-')||res.revised.includes('.margin-refs-'))throw Error('回复中含临时附件路径，未写回正文。')

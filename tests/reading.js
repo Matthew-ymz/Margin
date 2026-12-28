@@ -2,12 +2,12 @@ const checks=[]
 function check(test,name){if(!test)throw Error(name);checks.push(name)}
 const raw=String.raw`---
 title: 阅读样稿
-tags: [signal, example]
+tags: [signal, diffusion]
 ---
 
-# 阻尼如何改变信号？
+# 扩散如何改变信号？
 
-两个节点接收到不同的输入，节点差异以 \(\Delta=e^{-2t}\) 衰减。用 $\bar{S}$ 表示目标集合的补集。[^n]
+两个节点接收到不同的输入，节点差异以 \(\Delta=e^{-2t}\) 衰减。用 $\bar{J}$ 表示目标集合的补集。[^n]
 
 > [!NOTE] 如何读这条曲线
 > 关注曲线在原点的切线，再看它如何弯曲。
@@ -15,21 +15,21 @@ tags: [signal, example]
 ## 两种模态
 
 \[
-E(t)= 1+e^{-4t}
+Z(2t)= 1+e^{-4t}
 \]
 
 \begin{align}
-H(X\mid Y) &= -\sum_{x,y} p(x,y)\log p(x\mid y) \\
+\Phi(A,J) &= I(\boldsymbol{x}_A;\boldsymbol y_J\mid\boldsymbol y_{\bar J}) \\
  R&=\frac{1}{2}\sum_i x_i
 \end{align}
 
 \begin{equation}
-\bar F=\int_0^\infty w(t)F_t\,dt.
+\bar\Phi=\int_0^\infty w(t)\Phi_t\,dt.
 \end{equation}
 
 参考 [示例 DOI](https://doi.org/10.1000/example)、10.1000/abc 和 https://example.org/notes。
 
-## 时间尺度
+## 传播尺度
 
 第二次出现节点差异，和**加粗**的文字。
 

@@ -230,6 +230,13 @@
       "preferred": false
     },
     {
+      "id": "hy4.1-flash-paid",
+      "label": "Hy4.1 flash",
+      "levels": [],
+      "initial": "",
+      "preferred": false
+    },
+    {
       "id": "minimax-m4",
       "label": "MiniMax-M4",
       "levels": [],

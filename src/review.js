@@ -44,6 +44,13 @@ function selectionControls(){
   const item=tab==='talk'?row:row.querySelector('.excerpt')
   const div=document.createElement('div');div.className='pickRow'
   item.before(div);div.append(box,item)
+  if(tab==='talk'){
+   const done=document.createElement('button');done.className='resolveMini';done.dataset.resolve=n.id
+   done.innerHTML=icon('ok');done.title='标记为已解决';done.setAttribute('aria-label','标记批注 '+n.id+' 为已解决')
+   done.disabled=!!mac.batch?.selected.has(n.id)
+   done.onclick=()=>resolveNote(n.id)
+   div.append(done)
+  }
  }
  if(tab==='talk'&&$('#allNotes'))$('#allNotes').querySelector('.mini').innerHTML='勾选批注 '+icon('jump')
  update()

@@ -6,7 +6,7 @@
 
 <p>
   <img src="https://img.shields.io/badge/macOS-14%2B%20Apple%20Silicon-000000?style=flat-square&logo=apple&logoColor=white" alt="macOS 14+ Apple Silicon">
-  <img src="https://img.shields.io/badge/Version-0.13.0-213859?style=flat-square" alt="Version 0.13.0">
+  <img src="https://img.shields.io/badge/Version-0.15.0-213859?style=flat-square" alt="Version 0.15.0">
   <img src="https://img.shields.io/badge/Powered%20by-Orca-0A66C2?style=flat-square" alt="Powered by Orca">
   <img src="https://img.shields.io/badge/AI%20Agents-Antigravity%20%7C%20Codex%20%7C%20CodeBuddy-5B5FC7?style=flat-square" alt="Supported AI Agents">
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-PolyForm%20Strict%201.0.0-D97706?style=flat-square" alt="PolyForm Strict License 1.0.0"></a>

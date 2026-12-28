@@ -60,6 +60,7 @@ function computeBatch(proposals,version,base=doc,selected=null){
  return {next,edits:apply.map(n=>({a:n.start,b:boundEnd(n),old:n.quote,value:n.after,source:n.source,body:n.body}))}
 }
 async function applyReply(req,res){
+ req.recovery=res.recovery
  reportProgress(req.nonce,'正在核对 '+req.count+' 条批注和原句')
  const report=req.workspace&&res.text?{rev:doc.rev,source:names[req.provider],text:res.text}:null
  if(report)mac.reports.unshift(report)
@@ -78,7 +79,7 @@ async function applyReply(req,res){
     await new Promise(done=>setTimeout(done,100))
    }
    if(req.canceled||req.key!==mac.key)throw Error('已停止。')
-   const doneNotes=doc.notes.filter(n=>req.target.has(n.id)&&!n.detached&&changedImages.has(req.imagePaths.get(n.id))&&
+   const doneNotes=doc.notes.filter(n=>req.target.has(n.id)&&!n.detached&&!requestsFigureText(n)&&changedImages.has(req.imagePaths.get(n.id))&&
     req.base.notes.some(old=>old.id===n.id&&old.quote===n.quote&&old.body===n.body))
    const solved=new Set(doneNotes.map(n=>n.id))
    if(doneNotes.length){
@@ -155,7 +156,7 @@ async function finishBatch(proposals,version,computed=null,req=null){
    undoRecord.diskBefore=mac.raw
    writing=true
    if(req)reportProgress(req.nonce,'正在备份并写入文稿')
-   await bridge('commit',{text:next.raw})
+   await bridge('commit',{text:next.raw,recovery:req?.recovery||''})
    mac.raw=next.raw
   }
   historyStack.push(undoRecord)

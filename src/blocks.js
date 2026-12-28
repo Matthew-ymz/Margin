@@ -14,6 +14,11 @@ function clearMove(){
 function attachOrEdit(target,replace=false){
  const old=noteBy(movingNote)
  if(!old)return noteEdit(target,replace)
+ if(old.region){
+  const path=singlePicture(target.quote)
+  if(!path)return toast('局部批注需要定位到一张图片。请点图片旁的 ＋。')
+  old.region.path=path
+ }
  old.start=target.start;old.quote=target.quote;old.after=null;old.source=''
  delete old.detached;delete old.why;chosen.delete(old.id);clearMove()
  focusId=old.id;refreshNotes();renderPanel();toast('已重新定位批注 '+old.id)
@@ -21,6 +26,17 @@ function attachOrEdit(target,replace=false){
 const sourceBox=$('#sourceText'),sourceArea=$('#sourceArea')
 const boundEnd=n=>n.start+n.quote.length
 const overlap=(a,b)=>!a.detached&&!b.detached&&a.start<boundEnd(b)&&b.start<boundEnd(a)
+function singlePicture(quote){
+ if(!quote.startsWith('!['))return
+ const children=md.parseInline(quote,{})[0]?.children
+ if(children?.length===1&&children[0].type==='image')return children[0].attrGet('src')
+}
+function canReplaceAnchor(note,quote){
+ // A line diff can pair a deleted figure with an unrelated paragraph.
+ // Keep the original quote for repositioning, including the region geometry.
+ if(note.region)return singlePicture(quote)===note.region.path
+ return !singlePicture(note.quote)||!!singlePicture(quote)
+}
 function reanchor(next,at,oldEnd,insert,omit=0){
  const newEnd=at+insert.length,delta=newEnd-oldEnd
  const old=next.raw
@@ -36,7 +52,7 @@ function reanchor(next,at,oldEnd,insert,omit=0){
   const found=scope.indexOf(n.quote)
   if(found>=0&&found===scope.lastIndexOf(n.quote)){n.start=lo+found;continue}
   n.after=null;n.source='';delete n.why;chosen.delete(n.id)
-  if(n.start<=at&&end>=oldEnd&&scope.trim()){n.quote=scope}
+  if(n.start<=at&&end>=oldEnd&&scope.trim()&&canReplaceAnchor(n,scope)){n.quote=scope}
   else n.detached=true
  }
 }

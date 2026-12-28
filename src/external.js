@@ -96,7 +96,7 @@ function moveReview(base,newRaw,green){
   if(n.detached)continue
   const anchor=translatedAnchor(old,newRaw,n.start,n.quote,edits)
   if(!anchor||anchor.quote!==n.quote){n.after=null;n.source='';delete n.why}
-  if(anchor)Object.assign(n,anchor)
+  if(anchor&&(anchor.quote===n.quote||canReplaceAnchor(n,anchor.quote)))Object.assign(n,anchor)
   else n.detached=true
  }
  const moved=green.map(m=>{

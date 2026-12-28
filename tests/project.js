@@ -10,7 +10,7 @@ base.notes=[{start:long.lastIndexOf('相同的原句。'),id:1,quote:'相同的�
 doc=base
 const prompt=prepare('batch','')
 check(prompt.text.length<190&&prompt.drawing&&!prompt.shortened&&!prompt.blocked,'prompt length')
-check(!/version|chat|recent|startUTF16|从前的闲聊|很长的非目标/.test(prompt.text)&&prompt.text.includes('第 2 处')&&prompt.text.includes('figures'),'readable message')
+check(!/version|chat|recent|startUTF16|从前的闲聊|很长的非目标/.test(prompt.text)&&prompt.text.includes('第 2 处')&&prompt.text.includes('nature-figure'),'readable message')
 const q=prepare('question','这段在说什么？')
 check(q.text==='这段在说什么？','brief question')
 const version=stamp()

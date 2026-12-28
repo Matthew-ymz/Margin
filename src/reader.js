@@ -16,7 +16,7 @@ function startDocument(name,raw,sample=false){
 function validate(d){
  const int=Number.isSafeInteger,str=s=>typeof s==='string',array=Array.isArray
  const validPictures=ids=>ids==null||array(ids)&&ids.length<=commentLimit&&ids.every(validImageId)
- const validMessage=m=>m&&str(m.text)&&validChatFiles(m.files)&&[-2,-1,0,1,2].includes(m.from)&&(!m.ref||str(m.ref))&&
+ const validMessage=m=>m&&str(m.text)&&validChatFiles(m.files)&&validSkills(m.skills)&&[-2,-1,0,1,2].includes(m.from)&&(!m.ref||str(m.ref))&&
   (m.attachments==null||m.from===-1&&validPictures(m.attachments))
  const validRegion=r=>{
   if(r==null)return true
@@ -214,10 +214,10 @@ function setDocument(value,saved,restore=false){
  closeSearch();clearMove()
  editingSource=false;beforeEdit=null
  if(sourceMode)changeView(false)
- doc=value;tab='talk';historyStack=[];draft='';draftImages=[];draftFiles=[];ref='';focusId=0;chosen.clear()
+ doc=value;tab='talk';historyStack=[];draft='';draftImages=[];draftFiles=[];draftSkills=[];ref='';focusId=0;chosen.clear()
  const restored=restore&&saved&&value===saved.doc
  if(restored){
-  ref=saved.ref||'';draft=saved.draft||'';draftImages=saved.draftImages||[];draftFiles=saved.draftFiles||[]
+  ref=saved.ref||'';draft=saved.draft||'';draftImages=saved.draftImages||[];draftFiles=saved.draftFiles||[];draftSkills=copiedSkills(saved.draftSkills)
   chosen=new Set((saved.chosen||[]).filter(i=>noteBy(i)&&ready(noteBy(i))))
   if(['talk','notes','review'].includes(saved.tab))tab=saved.tab
  }

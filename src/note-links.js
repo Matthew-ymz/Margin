@@ -113,11 +113,16 @@ function fillNoteList(holder,data,query='',compact=false){
   }catch(e){toast(issue(e))}
  }
 }
+function invalidateNoteLinks(){
+ noteRequest=null
+ if($('#noteMenu'))pop.hidden=true
+ refreshNoteFooter()
+}
 async function getNotes(){
  const key=mac.key,raw=doc.raw
  if(noteRequest?.raw===raw&&noteRequest.key===key)return noteRequest.job
  const job=bridge('noteIndex',{text:raw}).then(data=>{
-  if(key!==mac.key||doc.raw!==raw)return null
+  if(key!==mac.key||doc.raw!==raw||noteRequest?.job!==job)return null
   if(data.error)throw Error(data.error)
   return data
  })

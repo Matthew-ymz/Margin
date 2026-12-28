@@ -26,7 +26,7 @@ async function nativeBeforeQuit(){
 function nativeReceive(info){
  clearTimeout(mac.timer);commentThumbs.clear()
  mac.loading=true;mac.committing=false;mac.jobs.clear();resetWrites()
- mac.key=info.key;mac.writable=info.writable;mac.error='';mac.images.clear()
+ mac.key=info.key;mac.directory=info.directory||'';mac.writable=info.writable;mac.error='';mac.images.clear()
  mac.last=''
  let base=info.sample?sampleDoc():info.writable?startDocument(info.name,info.text):JSON.parse(info.text)
  if(!validate(base)){base=sampleDoc();mac.writable=false;toast('记录内容不完整，请重新打开正确的审阅记录。')}
@@ -59,7 +59,7 @@ function nativeReceive(info){
  if(!info.sample){lookupProject();refreshRecoveries()}
 }
 function serialize(){
- return JSON.stringify({doc,ref,draft,draftImages,draftFiles,termBook,termTab,externalBase:mac.remote?.base??undefined,unknownBase:mac.remote?.base===null,model:mac.model,scroll:paper.scrollTop,readPos:sourceMode?null:readPosition(),editPos:sourceMode?editPosition():null,chosen:[...chosen],tab,
+ return JSON.stringify({doc,ref,draft,draftImages,draftFiles,draftSkills,termBook,termTab,externalBase:mac.remote?.base??undefined,unknownBase:mac.remote?.base===null,model:mac.model,scroll:paper.scrollTop,readPos:sourceMode?null:readPosition(),editPos:sourceMode?editPosition():null,chosen:[...chosen],tab,
                         who,thread:mac.thread,topic:mac.topic,error:mac.error,threads:mac.threads,binding:mac.binding,linked:mac.linked,choices:mac.choices,isolated:mac.isolated,sourceMode,unread:mac.unread,reports:mac.reports,undo:lastAuto()})
 }
 function nativeStatus(failed=false){
@@ -103,6 +103,68 @@ async function nativeImages(){
 async function nativeExport(name,text,review=false){
  try{if(await bridge('export',{text,name,review}))toast('已导出 '+name)}catch(e){toast(issue(e))}
 }
+// Never reload an open note over an uncommitted edit or a running task.
+async function prepareLinkUpdate(expected){
+ if(!doc||doc.raw!==expected||dialog.open||mac.remote||mac.syncing||mac.committing||mac.loading||
+    mac.recovering||mac.jobs.size||termJob||mac.composing||chatImports.size)return false
+ if(sourceMode)commitSource(true)
+ mac.syncing=true;$('#work').inert=true
+ let ready=false
+ try{
+  ready=await flushDocument()&&doc.raw===expected&&mac.raw===expected&&!mac.remote
+  if(ready)mac.loading=true
+  return ready
+ }finally{if(!ready)finishLinkUpdate(null)}
+}
+function finishLinkUpdate(info){
+ mac.loading=false;mac.syncing=false;$('#work').inert=false
+ if(info){
+  const skipped=mac.skipped
+  nativeReceive(info)
+  mac.skipped=skipped
+  refreshSidebar()
+ }
+ checkOutside().catch(()=>{})
+}
+
+// AppKit owns the inline tab field. Flush pending text before moving the file,
+// and keep the live reader and its undo history on the new name.
+async function renameDocument(stem){
+ if(!chatCanEdit())return '只能重命名本地 Markdown 文稿。'
+ if(dialog.open||mac.committing||mac.syncing||mac.recovering||mac.composing||chatImports.size)return '请先完成当前操作，再重命名。'
+ if(mac.jobs.size||termJob)return '助手正在处理这份文稿，请等任务结束后再重命名。'
+ if(mac.remote)return '文件在外部有变化，请先重新加载。'
+ if(sourceMode)commitSource(true)
+ mac.committing=true;$('#work').inert=true
+ let result
+ try{
+  if(!await flushDocument())return '未能保存当前编辑，文件名未改变。'
+  mac.loading=true
+  result=await bridge('rename',{text:stem,state:serialize()})
+  mac.key=result.key
+  doc.name=result.name
+  for(const entry of historyStack){
+   entry.before.name=result.name
+   const after=JSON.parse(entry.after)
+   after.name=result.name;entry.after=JSON.stringify(after)
+  }
+  $('#file').textContent=result.name
+  document.title=result.name+' · Margin'
+  mac.last=serialize()
+ }catch(e){return issue(e)}
+ finally{
+  mac.loading=false;mac.committing=false;$('#work').inert=false
+ }
+ commentThumbs.clear()
+ refreshSidebar()
+ invalidateNoteLinks()
+ if(mac.lookup)lookupProject()
+ checkOutside().catch(()=>{})
+ const count=result.links?'，已更新 '+result.files+' 份文稿中的 '+result.links+' 处链接':''
+ toast('已重命名为「'+result.name+'」'+count+(result.limited?'。仅检查了部分文稿。':''))
+ return ''
+}
+
 async function nativeCommand(op){
  if(!doc||dialog.open||mac.committing||mac.syncing)return
  if(op==='source')return changeView(!sourceMode)
@@ -187,8 +249,8 @@ function nativePanel(){
  if($('#more'))$('#more').disabled=batchBusy()
  if(mac.batch){
   for(const b of $$('#manual,#apply,#undoB'))b.disabled=true
-  for(const b of $$('[data-edit],[data-skip],[data-choose]')){
-   const id=+(b.dataset.edit||b.dataset.skip||b.dataset.choose)
+  for(const b of $$('[data-edit],[data-skip],[data-choose],[data-resolve]')){
+   const id=+(b.dataset.edit||b.dataset.skip||b.dataset.choose||b.dataset.resolve)
    if(!mac.batch.selected.has(id))continue
    b.disabled=true
    if(b.dataset.edit)b.textContent='处理中'
@@ -210,7 +272,8 @@ $('#save').onclick=()=>popup($('#save'),menuItem('save',mac.writable?'保存到�
 $('#open').onclick=async()=>{
  const rows=await bridge('history')
  const recent=rows.slice(0,30).map((r,i)=>`<div class="recentRow"><button data-f="recent" data-i="${i}" title="${esc(r.path)}" ${r.available||r.opened?'':'disabled'}><span><strong>${esc(r.name)}</strong><small>${esc(r.path)}</small></span>${r.opened?icon('ok'):''}</button><button title="在访达中显示" data-i="${i}" data-f="reveal" ${r.available?'':'disabled'}>${icon('folder')}</button></div>`).join('')
- popup($('#open'),menuItem('open','在新标签页中打开…','folder')+menuItem('sample','打开示例','file')+(doc.sample?menuItem('reset','重置示例批注','restore'):'')+(recent?'<div class="recentHead">最近打开</div>'+recent:''),{recent:b=>bridge('recent',{text:rows[+b.dataset.i].path}),reveal:b=>bridge('reveal',{text:rows[+b.dataset.i].path}),open:()=>bridge('open'),sample:()=>bridge('sample'),reset:()=>{
+ const rename=chatCanEdit()?menuItem('rename','重命名…','pen'):''
+ popup($('#open'),rename+menuItem('open','在新标签页中打开…','folder')+menuItem('sample','打开示例','file')+(doc.sample?menuItem('reset','重置示例批注','restore'):'')+(recent?'<div class="recentHead">最近打开</div>'+recent:''),{rename:()=>bridge('beginRename').catch(e=>toast(issue(e))),recent:b=>bridge('recent',{text:rows[+b.dataset.i].path}),reveal:b=>bridge('reveal',{text:rows[+b.dataset.i].path}),open:()=>bridge('open'),sample:()=>bridge('sample'),reset:()=>{
  if(mac.jobs.size||termJob)return toast('请先结束示例中的任务。')
  confirmBox('重置内置示例？','清除该示例的本地批注、改动和聊天记录。','重置示例',()=>{if(!mac.writable&&mac.project)return bridge('sample');resetSession();resetReview();setDocument(sampleDoc());mac.error='';checkpoint()})
 }})

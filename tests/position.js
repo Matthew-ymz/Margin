@@ -1,4 +1,4 @@
-const sections=Array.from({length:38},(_,i)=>`## 第 ${i} 节 信号与滤波\n\n这是一段 **带加粗** 和 $\\bar S$ 的正文。${'先看同一个状态，再讨论其他状态。'.repeat(12)}\n\n$$\n\\bar{F}(x, y) = \\int_0^\\infty w(t)F_t(x,y)\\,dt,\\qquad \\bar{\\boldsymbol M}=\\mathbf P\\bar F\\mathbf Q.\\tag{${i}}\n$$\n\n`).join('').replace(/\n/g,'\r\n')
+const sections=Array.from({length:38},(_,i)=>`## 第 ${i} 节 传播与读出\n\n这是一段 **带加粗** 和 $\\bar J$ 的正文。${'先看同一个节点，再讨论其他节点。'.repeat(12)}\n\n$$\n\\bar{\\Phi}(A, J) = \\int_0^\\infty w(t)\\Phi_t(A,J)\\,dt,\\qquad \\bar{\\boldsymbol\\Pi}=D_XD_Y\\bar\\Phi.\\tag{${i}}\n$$\n\n`).join('').replace(/\n/g,'\r\n')
 const findL=i=>$$('article h2')[i].getBoundingClientRect().top
 setDocument(startDocument('查看公式与定位.md',sections))
 await document.fonts.ready
@@ -26,27 +26,27 @@ if(Math.abs(readPosition().offset-off)>90)throw Error('return after source scrol
 if($$('.katex-error').length||!document.fonts.check('18px KaTeX_Main'))throw Error('font or formula')
 const cases=String.raw`# 公式预览
 
-设 $\bar S=U\setminus S$，并比较 $\bar{A}$、$\bar{F}$、$\bar{\boldsymbol{M}}$ 和 $\overline{ABC}$。
+设 $\bar J=V\setminus J$，并比较 $\bar{A}$、$\bar{\Phi}$、$\bar{\boldsymbol{\Pi}}$ 和 $\overline{ABC}$。
 
 $$
-F(x,y)=H(x\mid y),\qquad
-\bar F(x,y)=\int_0^\infty w(t)F_t(x,y)\,dt .\tag{4}
+\Phi(A,J)=I_q(\boldsymbol{x}_A;\boldsymbol{y}_J\mid\boldsymbol{y}_{\bar J}),\qquad
+\bar\Phi(A,J)=\int_0^\infty w(t)\Phi_t(A,J)\,dt .\tag{4}
 $$
 
 > $$
-> C_\gamma=\tfrac12\log_2\det(\mathbf I+\gamma\mathbf A),\qquad
-> 2\ln 2\left.\frac{\partial\,C_\gamma}{\partial\gamma}\right|_{0^+}=\operatorname{tr}(\mathbf A).
+> \mathrm{EI}_{t,\gamma}=\tfrac12\log_2\det(\mathbf I+\gamma\mathbf K_{2t}),\qquad
+> 2\ln 2\left.\frac{\partial\,\mathrm{EI}_{t,\gamma}}{\partial\gamma}\right|_{0^+}=Z(2t).
 > \tag{3}
 > $$
 
 | 记号 | 含义 |
 |---|---|
-| $\bar S$ | 集合的补集 |
-| $2\ln 2\,\partial_\gamma C_\gamma\big|_{0^+}=\operatorname{tr}(\mathbf A)$ | 原点导数 |
-| $\|\mathbf A_{12}\|_F^2$ | Frobenius 范数的平方 |
+| $\bar J$ | 目标集合的补集 |
+| $2\ln 2\,\partial_\gamma\mathrm{EI}_{t,\gamma}\big|_{0^+}=Z(2t)$ | 原点导数 |
+| $\|(\mathbf K_{2t})_{LR}\|_F^2$ | Frobenius 范数的平方 |
 
 $$
-\bar F(x,y)=\int_0^\infty w(t)F_t(x,y)\,dt,\qquad \bar{\boldsymbol M}=\mathbf P\bar F\mathbf Q.
+\bar\Phi(A,J)=\int_0^\infty w(t)\Phi_t(A,J)\,dt,\qquad \bar{\boldsymbol\Pi}=D_XD_Y\bar\Phi.
 \tag{12}
 $$`
 setDocument(startDocument('公式.md',cases))

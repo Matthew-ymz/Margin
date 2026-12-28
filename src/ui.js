@@ -122,11 +122,12 @@ function talk(){
  }else{
   bottom.innerHTML=`<div class="composer">
   ${ref?`<button id="unquote" title="移除引用">${icon('quote')}<span>${esc(clip(ref,54))}</span>${icon('x')}</button>`:''}
+  ${desktop?'<div id="skillChips" class="skillChips" hidden></div>':''}
   <div id="chatFiles" class="chatFiles" hidden></div>
   <div id="chatImages"><div class="photoStrip" hidden></div><div class="photoStatus" role="status"></div></div>
   <textarea id="prompt" rows="2" placeholder="问这篇文档，或补充修改要求…" aria-label="对话输入框">${esc(draft)}</textarea>
   <div class="row"><button id="engine" title="切换演示助手">${avatar(who)}${names[who]}${icon('down')}</button><span class="space"></span>
-  ${desktop?`<button type="button" id="chatFile" title="添加文件 · PDF、Word、Markdown、PPT、Keynote、表格等" aria-label="添加聊天文件">${icon('clipFile')}</button>`:''}
+  ${desktop?`<button type="button" id="chatSkills" title="输入 / 引用已安装的技能" aria-label="引用技能"><b>/</b>技能</button><button type="button" id="chatFile" title="添加文件 · PDF、Word、Markdown、PPT、Keynote、表格等" aria-label="添加聊天文件">${icon('clipFile')}</button>`:''}
   <button type="button" id="chatPhoto" class="photoPick" title="添加图片 · 可粘贴或拖入截图" aria-label="为聊天添加图片">${icon('picture')}</button>
   <button id="send" aria-label="演示发送" title="演示发送（不联网）" class="primary">${icon('send')}</button></div></div>`
   if(desktop){$('#prompt').thread=mac.thread;$('#prompt').quote=ref;$('#prompt').value=draft}
@@ -137,10 +138,10 @@ function talk(){
  $('#engine').onclick=()=>popup($('#engine'),`<div class="caption">切换助手 · 仅演示</div>${names.map((nm,i)=>`<button data-f="pick" data-index="${i}">${avatar(i)}${nm}<span class="space"></span>${who===i?icon('ok'):''}</button>`).join('')}`,{pick:b=>{
    who=+b.dataset.index;renderPanel();toast(names[who]+' · 沿用第 '+doc.rev+' 版与 '+doc.notes.length+' 条批注，未联网')
  }},true)
- $('#prompt').oninput=e=>{draft=e.target.value;if(desktop){schedule();sendState()}else updateChatPhotos()}
+ $('#prompt').oninput=e=>{draft=e.target.value;if(desktop){schedule();sendState();if(!e.isComposing)filterSkills(e.target)}else updateChatPhotos()}
  updateChatPhotos()
  $('#send').onclick=send
- $('#prompt').onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing&&e.keyCode!==229){e.preventDefault();send()}}
+ $('#prompt').onkeydown=e=>{if(desktop&&skillKey(e.target,e))return;if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing&&e.keyCode!==229){e.preventDefault();send()}}
  for(const b of $$('[data-pin]'))b.onclick=()=>{
   const s=doc.chat[+b.dataset.pin].text
   if(!doc.pins.includes(s))doc.pins.push(s)
@@ -169,9 +170,20 @@ function send(){
  renderPanel();panel.scrollTop=panel.scrollHeight
  $('#prompt').focus()
 }
+function resolveNote(id){
+ const n=noteBy(id)
+ if(!n||(desktop&&mac.batch?.selected.has(n.id)))return
+ doc.notes=doc.notes.filter(x=>x!==n)
+ chosen.delete(n.id)
+ if(desktop)mac.skipped?.delete(n.id)
+ if(focusId===n.id)focusId=0
+ refreshNotes();renderPanel()
+ if(desktop)checkpoint()
+ toast('已标记批注 '+n.id+' 为已解决')
+}
 function notesTab(){
  panel.innerHTML=doc.notes.length?`<div class="subhead">按正文顺序 <span>${doc.notes.length} 条待处理</span></div>`+ordered().map(n=>`<div class="card" data-id="${n.id}">${quoteCard(n)}<div class="comment">${esc(n.body||(hasAttachments(n)?"见参考图":""))}</div>
- <div class="row"><span class="hint">${n.detached?'原文有变 · 需重新定位':ready(n)?esc(n.source||'已有建议'):'待补改文'}</span><div class="space"></div><button data-edit="${n.id}">${icon('pen')}编辑</button></div></div>`).join(''):
+ <div class="row"><span class="hint">${n.detached?'原文有变 · 需重新定位':ready(n)?esc(n.source||'已有建议'):'待补改文'}</span><div class="space"></div><button data-resolve="${n.id}" title="标记此批注已解决并移除">${icon('ok')}已解决</button><button data-edit="${n.id}">${icon('pen')}编辑</button></div></div>`).join(''):
  '<div class="empty">还没有待处理的批注。<br>选中一句话，点击「批注」。</div>'
  bottom.innerHTML=`<button id="batch" class="primary full" ${doc.notes.length?'':'disabled'}>统一处理 ${doc.notes.length} 条批注 ${icon('arrow')}</button>`
  $('#batch').onclick=newReview
@@ -211,6 +223,7 @@ function renderPanel(){
  if(tab==='talk')talk();else if(tab==='notes')notesTab();else review()
  for(const b of $$('[data-go]'))b.onclick=()=>{jump(b.dataset.go);if(small())side(false)}
  for(const b of $$('[data-edit]'))b.onclick=()=>noteEdit(noteBy(b.dataset.edit),!!b.dataset.replace)
+ for(const b of $$('[data-resolve]'))b.onclick=()=>resolveNote(b.dataset.resolve)
  for(const card of $$('.card[data-id]')){
   const n=noteBy(card.dataset.id)
   if(!n?.detached)continue
@@ -223,7 +236,7 @@ function renderPanel(){
  }
  panel.scrollTop=0;highlight()
  decorateRegionCards();decorateCommentImages()
- if(desktop){nativePanel();reportChatBox()}
+ if(desktop){nativePanel();bindSkills();reportChatBox()}
 }
 // Manual round-trip uses a snapshot identifier, not a credential.
 function stamp(base=doc){

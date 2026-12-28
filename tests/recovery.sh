@@ -12,7 +12,7 @@ sed -e 's|URL(fileURLWithPath:"/Applications/Orca.app/Contents/Resources/bin/orc
     -e 's/Date().addingTimeInterval(300)/Date().addingTimeInterval(-1)/' native/Providers.swift > "$d/Fixture.swift"
 ! grep -q '/Applications/Orca.app' "$d/Fixture.swift" || exit 1
 swiftc -D MARGIN_TEST "${sources[@]}" "$d/Fixture.swift" tests/RecoveryChecks.swift -o "$d/check"
-for mode in wait interrupt chat; do
+for mode in rename wait interrupt chat shared shared-interrupt race long later quote no-name wrong-id wrong-session failed unproven refused fenced bad-history unchanged; do
   work=$(mktemp -d "$PWD/.build/recovery-test-XXXXXX")
   cp tests/recovery-provider.py "$work/mock"
   chmod +x "$work/mock"

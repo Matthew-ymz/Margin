@@ -42,6 +42,8 @@ struct Workspace {
 }
 
 final class AssistantJob: @unchecked Sendable {
+    private let sessionIdentity:String?
+    init(sessionIdentity:String?=nil){self.sessionIdentity=sessionIdentity}
     var progress: (@Sendable (String)->Void)?
     private let mutex=NSLock()
     private var stopped=false, running:Process?
@@ -189,7 +191,7 @@ final class AssistantJob: @unchecked Sendable {
         guard ws.binding==selector,!ws.needsApproval,ws.agents.contains(agent),UUID(uuidString:thread) != nil else{
             throw MarginError.message("项目或可用助手发生变化。请重新打开文稿并确认项目。")
         }
-        let identity=([ws.project,ws.binding,file.path,thread,agent]+choice.keyParts).joined(separator:"\0")
+        let identity=([ws.project,ws.binding,sessionIdentity ?? file.path,thread,agent]+choice.keyParts).joined(separator:"\0")
         let key=SHA256.hash(data:Data(identity.utf8)).map{String(format:"%02x",$0)}.joined()
         let index=links.appendingPathComponent(key+".txt")
         let sid:String
@@ -247,6 +249,7 @@ final class AssistantJob: @unchecked Sendable {
         try ticket?.save(support)
         let end=Date().addingTimeInterval(300)
         var failures=0
+        let turn:OrcaTurn
         progress?("Orca 已接收任务")
         while true {
             // A timed_out receipt only ends this polling interval. Never
@@ -263,19 +266,22 @@ final class AssistantJob: @unchecked Sendable {
                 Thread.sleep(forTimeInterval:Double(failures))
                 continue
             }
-            if state["status"] as? String=="timed_out" {
+            guard let completed=try OrcaTurn.check(state,request:request,session:sid) else{
                 if let info=try? orca(["agent","show",handle],at:ws.root),
                    let places=info["places"] as? [Object],let current=places.first?["state"] as? String {
                     switch current {
                     case "working":
                         var label="Orca 确认助手正在处理"
-                        if let report=try? orca(["agent","read",handle,"--limit","8"],at:ws.root),
-                           let entries=report["entries"] as? [Object],
-                           let i=entries.lastIndex(where:{$0["role"] as? String=="user"}),
-                           entries[i]["text"] as? String==text,
-                           let reply=entries.dropFirst(i+1).last(where:{$0["kind"] as? String=="message" && $0["role"] as? String=="assistant"})?["text"] as? String,
-                           !reply.isEmpty {
-                            label="已收到 \(reply.count) 字符的回复"
+                        let limit=ticket != nil && ticket?.promptSeen != true ? "30":"8"
+                        if let report=try? orca(["agent","read",handle,"--limit",limit],at:ws.root),
+                           let history=OrcaHistory(report,session:sid,agent:agent) {
+                            if var item=ticket,item.promptSeen != true,history.promptIndex(item.taskHash) != nil {
+                                item.promptSeen=true
+                                try? item.save(support)
+                                ticket=item
+                            }
+                            let reply=history.answer(hash:ticket?.taskHash ?? PendingRevision.hash(text))
+                            if !reply.isEmpty{label="已收到 \(reply.count) 字符的回复"}
                         }
                         progress?(label)
                     case "blocked","waiting":progress?("请检查 Orca 中是否有待确认事项")
@@ -284,43 +290,73 @@ final class AssistantJob: @unchecked Sendable {
                 }else{progress?("Orca 仍在排队或执行")}
                 continue
             }
-            guard state["status"] as? String=="done",state["outcome"] as? String=="success",
-                  state["turn"] as? String=="own",state["requestId"] as? String==request,
-                  state["orcaSessionId"] as? String==sid else {
-                throw MarginError.message("Orca 会话未独立完成本轮，请检查登录、额度或工作区提示。")
-            }
+            turn=completed
             break
         }
-        progress?("已完成生成，正在核对回复")
-        // A successful edit is independent of the optional prose summary.
-        let history=(try? orca(["agent","read",handle,"--limit","100"],at:ws.root)) ?? [:]
-        let items=(history["entries"] as? [Object] ?? []).filter{$0["kind"] as? String=="message"}
-        var answer=""
-        if history["orcaSessionId"] as? String==sid,history["agent"] as? String==agent,
-              let user=items.lastIndex(where:{$0["role"] as? String=="user"}),
-              (items[user]["text"] as? String)?.trimmingCharacters(in:.whitespacesAndNewlines)==text.trimmingCharacters(in:.whitespacesAndNewlines),
-              let last=items.dropFirst(user+1).last(where:{$0["role"] as? String=="assistant"}),
-              let response=last["text"] as? String {
-            answer=response.trimmingCharacters(in:.whitespacesAndNewlines)
-        }
-        if editable {
-            let revised=try draft.read()
+        progress?("已收到成功回执，正在核对工作稿")
+        if let item=ticket {
+            let result=try checkedRevision(item,turn:turn,root:support,markdown:markdown,recovering:false)
+            let revised=try result.read()
+            guard PendingRevision.hash(revised)==result.resultHash else{throw MarginError.message("工作稿又有更新，已暂停写回。")}
+            let answer=result.answer ?? ""
             if chatEdit && revised==markdown {
-                ticket=nil
                 guard !answer.isEmpty else{throw MarginError.message("没有可核对的本轮回复，原稿未变。")}
+                try result.acknowledge(support)
                 return ["text":answer,"model":choice.label,"session":sid,"request":request]
             }
-            if [".margin-refs-",".margin-files-",draft.url.lastPathComponent].contains(where:{revised.contains($0) && !markdown.contains($0)}) {
-                throw MarginError.message("助手引用了临时附件或工作稿，原文已保留。")
-            }
-            guard revised != markdown || !answer.isEmpty else {throw MarginError.message("助手没有返回改动或说明，已保留批注。")}
-            try ticket?.finish(support,answer:answer,revised:revised)
-            return ["text":answer,"revised":revised,"model":choice.label,"session":sid,"request":request,"recovery":ticket?.id ?? ""]
+            return ["text":answer,"revised":revised,"model":choice.label,"session":sid,"request":request,"recovery":item.id]
         }
-        guard !answer.isEmpty else {
-            throw MarginError.message("未能确定哪条回复对应本轮请求。请到 Orca 核对。")
+        let history=try orca(["agent","read",handle,"--limit","100"],at:ws.root)
+        guard turn == .own,let transcript=OrcaHistory(history,session:sid,agent:agent) else {
+            throw MarginError.message("无法将会话中的回复单独归到本次提问，请查看 Orca 原会话。")
         }
+        let answer=transcript.answer(hash:PendingRevision.hash(text))
+        guard !answer.isEmpty else{throw MarginError.message("未能确定哪条回复对应本轮请求。请到 Orca 核对。")}
         return ["text":answer,"model":choice.label,"session":sid,"request":request]
+    }
+
+    // Both live delivery and recovery verify the same evidence. Re-querying a
+    // lagging transcript is always read-only and cannot submit another turn.
+    private func checkedRevision(_ item:PendingRevision,turn:OrcaTurn,root:URL,markdown:String,recovering:Bool)throws->PendingRevision {
+        let strict=turn == .shared || recovering
+        let dir=item.url.deletingLastPathComponent()
+        var history:OrcaHistory?
+        for attempt in 0..<(strict ? 3:1) {
+            if attempt>0{Thread.sleep(forTimeInterval:0.35*Double(attempt))}
+            if cancelled{throw MarginError.message("已停止等待。")}
+            do {
+                let result=try orca(["agent","read","orca_session_id:"+item.session,"--limit","100"],at:dir)
+                history=OrcaHistory(result,session:item.session,agent:item.agent)
+                if let history,history.confirms(item),!history.working{break}
+            }catch{
+                if strict && attempt==2{throw error}
+            }
+        }
+        if strict {
+            guard let history,history.confirms(item) else{
+                throw MarginError.message("Orca 已完成，但未能在原会话核对本次请求。工作稿已保留，未重复提交。")
+            }
+            guard !history.working else{throw MarginError.message("原会话仍在更新，请稍后在「检查工作稿」中核对并写回。")}
+        }
+        let revised=try item.read()
+        let answer=history?.answer(hash:item.taskHash,belongs:{item.identifiesReport($0,before:markdown,after:revised)}) ?? ""
+        if turn == .shared && revised==markdown {
+            let changed=item.selection.hashes.contains{ name,old in
+                guard let url=Documents.resolveImageURL(name,relativeTo:item.url),
+                      let data=try? Data(contentsOf:url,options:.mappedIfSafe) else{return false}
+                return SHA256.hash(data:data).map{String(format:"%02x",$0)}.joined() != old
+            }
+            guard changed else{throw MarginError.message("Orca 已完成，但本轮工作稿和批注图片均未检测到变化。请核对工作稿。")}
+        }
+        guard ![".margin-refs-",".margin-files-",".margin-region-",item.name].contains(where:{revised.contains($0) && !markdown.contains($0)}) else{
+            throw MarginError.message("助手引用了临时附件或工作稿，原文已保留。")
+        }
+        guard revised != markdown || !answer.isEmpty || !item.selection.hashes.isEmpty else{
+            throw MarginError.message("助手没有返回改动或说明，已保留批注。")
+        }
+        var result=item
+        try result.finish(root,answer:answer,revised:revised)
+        return result
     }
 
     func recover(_ item:PendingRevision,file:URL,root:URL,markdown:String) throws -> Object {
@@ -331,20 +367,10 @@ final class AssistantJob: @unchecked Sendable {
         if item.resultHash==nil {
             guard let request=item.request else{throw MarginError.message("未取得任务回执，请打开工作稿核对。")}
             let state=try orca(["agent","wait",request,"--timeout","1"],at:file.deletingLastPathComponent(),wait:15)
-            guard state["status"] as? String=="done",state["outcome"] as? String=="success",
-                  state["turn"] as? String=="own",state["requestId"] as? String==request,
-                  state["orcaSessionId"] as? String==item.session else{
-                throw MarginError.message("Orca 尚未确认本轮独立完成。未发送新请求，未修改原文。")
+            guard let turn=try OrcaTurn.check(state,request:request,session:item.session) else{
+                throw MarginError.message("Orca 仍在处理原请求，请稍后再核对。未重复提交。")
             }
-            let result=try orca(["agent","read","orca_session_id:"+item.session,"--limit","100"],at:file.deletingLastPathComponent())
-            let messages=(result["entries"] as? [Object] ?? []).filter{$0["kind"] as? String=="message"}
-            guard result["agent"] as? String==item.agent,result["orcaSessionId"] as? String==item.session,
-                  let i=messages.lastIndex(where:{$0["role"] as? String=="user"}),
-                  let text=messages[i]["text"] as? String,PendingRevision.hash(text)==item.taskHash else{
-                throw MarginError.message("未找到对应的原始请求，请打开工作稿核对。")
-            }
-            let answer=messages.dropFirst(i+1).last(where:{$0["role"] as? String=="assistant"})?["text"] as? String ?? ""
-            try verified.finish(root,answer:answer,revised:item.read())
+            verified=try checkedRevision(item,turn:turn,root:root,markdown:markdown,recovering:true)
         }
         let raw=try verified.read()
         guard PendingRevision.hash(raw)==verified.resultHash,!raw.contains(".margin-refs-"),!raw.contains(".margin-files-"),!raw.contains(item.name) else{

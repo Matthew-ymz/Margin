@@ -72,6 +72,137 @@ await checkMove('[批注 #11](missing.png)','10,11')
 await checkMove('[批注 #10](vector.svg)','10,11')
 await checkMove('[批注 #11](vector.svg) [批注 #11](other.png)','10,11')
 await checkMove('`[批注 #11](vector.svg)`','10,11')
+// A five-note batch inserts paragraphs where an image used to be, moves its
+// replacement, and explains a second figure without changing that figure.
+check(mac.directory===sample.directory&&mac.directory?.startsWith('/'),'native document directory')
+const mixedRaw=['说明一','说明二',one,'不动的分隔段',six,'另一段', '![图 9](old.png)'].join('\n\n')
+const mixed=startDocument('mixed.md',mixedRaw)
+mixed.notes=[
+ {id:12,quote:six,body:'在正文中把紫色的箭头说清楚'},
+ {id:14,quote:'![图 9](old.png)',body:'给图补上表格'},
+ {id:15,quote:one,body:'去掉图中 C 面板',region:{path:'brain.png',x:.1,y:.5,w:.8,h:.45}},
+ {id:16,quote:'说明一',body:'精简开头'},
+ {id:17,quote:'说明二',body:'补上结论'}
+].map(n=>({...n,start:mixedRaw.indexOf(n.quote)}))
+mixed.next=18
+const quote='紫色箭头表示共同波动'
+const movedRaw=mixedRaw.replace('说明一','简述').replace('说明二','结论').replace(one,'新增的无关段落。')
+ .replace(six,first+'\n\n'+six).replace('old.png','shuffle_2x4.png')
+const mixedRawAfter=movedRaw.replace('另一段','另一段\n\n#### 图中符号\n\n'+quote+'。')
+const link='- [批注 #15](docs/vector.svg) 删除了面板。'
+const description='- **#12** 在图 6 下方补充紫色箭头的含义。'
+const receipt='批注 #12 改文「'+quote+'」'
+const selected=[12,14,15,16,17]
+async function matchMixed(raw,report,expect,ids=selected){
+ doc=structuredClone(mixed)
+ const r=request(mixed,ids)
+ r.projectRoot='/work';r.directory='/work/docs'
+ const result=await fileChanges(raw,r,r.target,new Set(),report)
+ const merged=mergeReply(r,result)
+ for(const state of [result.next,merged.next]){
+  check(validate(state)&&state.raw===raw,'merge or validation')
+  check(pending(state)===expect,'mixed '+report+' expected '+expect+' got '+pending(state))
+  const remaining=state.notes.find(n=>n.id===15)
+  if(remaining)check(remaining.detached&&remaining.quote===one&&remaining.region.path==='brain.png','region attached to prose')
+ }
+ return merged
+}
+const allSolved=await matchMixed(mixedRawAfter,link+'\n'+description,'')
+check(allSolved.edits.some(e=>e.value.includes(quote)&&e.body.includes('箭头')),'missing prose credit')
+check(allSolved.edits.some(e=>e.value.includes('vector.svg')&&e.body.includes('面板')),'missing figure credit')
+await matchMixed(mixedRawAfter,link+'\n'+receipt,'')
+await matchMixed(mixedRawAfter,'[批注 #15](/work/docs/vector.svg)\n'+receipt,'')
+await matchMixed(mixedRawAfter,'[批注 #15](./vector.svg)\n'+receipt,'')
+await matchMixed(mixedRawAfter,link+'\n'+receipt,'12,15',[14,16,17])
+await matchMixed(mixedRawAfter,link+'\n'+receipt,'15',[12,14,16,17])
+await matchMixed(mixedRawAfter,'[批注 #15](other/vector.svg)\n'+receipt,'15')
+await matchMixed(mixedRawAfter,link+'\n批注 #12 未完成，无法读取参考图。','12')
+await matchMixed(mixedRawAfter,link+'\n'+description.replace('图 6','图 1'),'12')
+await matchMixed(mixedRawAfter,link+'\n'+receipt.replace('#12','#120'),'12')
+await matchMixed(mixedRawAfter,link+'\n`'+receipt+'`','12')
+await matchMixed(mixedRawAfter,link+'\n'+receipt+'\n批注 #12 改文「与原文不符」','12')
+await matchMixed(movedRaw,link+'\n'+receipt,'12')
+await matchMixed(movedRaw,link+'\n'+description,'12')
+await matchMixed(movedRaw+'\n\n'+quote,link+'\n'+receipt,'12')
+await matchMixed(movedRaw.replace('另一段','其他无关文字'),link+'\n'+description,'12')
+await matchMixed(mixedRawAfter,'已完成','12,15')
+const double=reportedChanges('[批注 #15](docs/vector.svg)',[{path:'vector.svg'},{path:'docs/vector.svg'}],{directory:'/work/docs',projectRoot:'/work'})
+check(!double.paths.get(15),'ambiguous path treated as unique')
+const encoded=reportedChanges('[批注 #15](docs/%E5%9B%BE%201.svg)',[{path:'%E5%9B%BE%201.svg'}],{directory:'/work/docs',projectRoot:'/work'})
+check(encoded.paths.get(15)==='%E5%9B%BE%201.svg','encoded name')
+const caption=startDocument('caption.md',six+'\n\n原说明。')
+caption.next=13
+caption.notes=[{id:12,start:0,quote:six,body:'在正文中添加图注，解释紫色箭头'}]
+check(!figureIntent(caption.notes[0].body),'a caption should not require a new image')
+const capReq=request(caption,[12])
+const capRev=caption.raw.replace(six,last)
+const capOnly=await fileChanges(capRev,capReq,capReq.target,new Set(),receipt)
+check(pending(capOnly.next)==='12','a changed file cannot satisfy a prose request')
+const capBoth=await fileChanges(capRev+'\n\n'+quote,capReq,capReq.target,new Set(),receipt)
+check(!capBoth.next.notes.length,'prose plus image change')
+const inPlaceOnly=await fileChanges(caption.raw+'\n\n其他文字',capReq,capReq.target,new Set(['shuffle.png']),receipt)
+check(pending(inPlaceOnly.next)==='12','an in-place update cannot satisfy a prose request')
+// The same ID can have a picture link AND a verbatim receipt. A link
+// label must not override a quotation, even after an intervening approval.
+const both=structuredClone(caption)
+both.notes[0].body='这张图比第一张多了什么信息？'
+const bothReq=request(both,[12])
+const twoReceipts='- [批注 #12](shuffle.png) 保留原图，补充信息。\n\n'+receipt
+const pair=await fileChanges(both.raw+'\n\n'+quote,bothReq,bothReq.target,new Set(),twoReceipts)
+check(!pair.next.notes.length,'link shadowed its own verified quotation')
+const prose=startDocument('prose.md','开头。\n\n中间。\n\n本文讨论双侧分解。')
+prose.next=13
+prose.notes=[{id:12,start:prose.raw.indexOf('本文'),quote:'本文讨论双侧分解。',body:'把新发现移到前面。'}]
+const proseReq=request(prose,[12])
+for(const [prefix,report,expected] of [[quote,receipt,''],[quote,receipt.replace('#12','#120'),'12'],[quote+' '+quote,receipt,'12'],['![紫色箭头表示共同波动](vector.svg)',receipt,'12'],[quote,'已完成','12']]){
+ const movedText=await fileChanges(prefix+'\n\n'+prose.raw,proseReq,proseReq.target,new Set(),report)
+ check(pending(movedText.next)===expected,'displaced prose receipt '+report)
+}
+const withExtra=request(mixed,selected)
+doc=structuredClone(mixed)
+doc.notes.push({...mixed.notes[0],id:18,body:'处理中追加的意见'})
+doc.next++
+const concurrent=mergeReply(withExtra,allSolved)
+check(pending(concurrent.next)==='18','new note removed')
+
+// Regression for recurring unresolved notes: heading notes, >160 char quotes,
+// summary + quote on the same ID, stripped Markdown, description fallback, and resolve button.
+const secRaw='## 1 方法\n\n### 1.2 组内协同占比与组内冗余占比\n\n固定输入分布与传播时长。\n\n公式推导见附录。\n\n### 1.3 筛选规则\n\n按阈值筛选。\n'
+const secDoc=startDocument('sec.md',secRaw)
+secDoc.next=28
+secDoc.notes=[{id:27,start:secRaw.indexOf('1.2 组内协同占比与组内冗余占比'),quote:'1.2 组内协同占比与组内冗余占比',body:'这样的定义局限于二叉树吗，还是对于multi-way一样适用？'}]
+const longAdded='**上述定义并不局限于二叉树，对任意多叉树（multi-way tree）同样适用。** 式（1）与式（2）中的组内量（$\\Xi(S)$ 或 $\\Psi_M(J)$）和边界量（$\\xi(S,\\bar S)$ 或 $\\psi_M(J,\\bar J)$）都只取决于所考察的子集及其全脑补集（$\\bar S$ 或 $\\bar J$），不依赖具体的树拓扑。'
+const secAfter=secRaw.replace('公式推导见附录。','公式推导见附录。\n\n'+longAdded)
+const longQuote=longAdded.slice(0,163)
+check(longQuote.length===163,'long quote fixture')
+const secReq=request(secDoc,[27])
+const rLong=await fileChanges(secAfter,secReq,secReq.target,new Set(),'批注 #27 改文「'+longQuote+'」')
+check(pending(rLong.next)===''&&rLong.edits.some(e=>e.body.includes('二叉树')),'163-char receipt failed')
+const rSummaryPlusQuote=await fileChanges(secAfter,secReq,secReq.target,new Set(),'- **批注 #27**：已在 1.2 节补充说明。\n\n批注 #27 改文「'+longQuote+'」')
+check(pending(rSummaryPlusQuote.next)==='','summary clobbered verbatim quote')
+const rPlainBold=await fileChanges(secAfter,secReq,secReq.target,new Set(),'批注 #27 改文“上述定义并不局限于二叉树，对任意多叉树（multi-way tree）同样适用。”')
+check(pending(rPlainBold.next)==='','stripped bold or curly quote failed')
+const rHeadingNoReceipt=await fileChanges(secAfter,secReq,secReq.target,new Set(),'')
+check(pending(rHeadingNoReceipt.next)===''&&rHeadingNoReceipt.edits.some(e=>e.body.includes('二叉树')),'heading section fallback failed')
+const rHeadingIncomplete=await fileChanges(secAfter,secReq,secReq.target,new Set(),'批注 #27 未完成，需进一步确认。')
+check(pending(rHeadingIncomplete.next)==='27','incomplete receipt bypassed')
+const secOutside=secRaw.replace('按阈值筛选。','按阈值筛选。这里顺带补了一句无关说明。')
+const rOutside=await fileChanges(secOutside,secReq,secReq.target,new Set(),'')
+check(pending(rOutside.next)==='27','edit outside heading section resolved heading note')
+const paraDoc=startDocument('para.md',secRaw)
+paraDoc.next=28
+paraDoc.notes=[{id:27,start:secRaw.indexOf('固定输入分布'),quote:'固定输入分布与传播时长。',body:'这样的定义局限于二叉树吗，还是对于multi-way一样适用？'}]
+const paraReq=request(paraDoc,[27])
+const rDesc=await fileChanges(secAfter,paraReq,paraReq.target,new Set(),'- 批注 #27：已在 1.2 节末尾补充二叉树与 multi-way 多叉树适用说明。')
+check(pending(rDesc.next)==='','description topic fallback failed')
+const rDescNoMention=await fileChanges(secAfter,paraReq,paraReq.target,new Set(),'已完成')
+check(pending(rDescNoMention.next)==='27','generic report resolved displaced paragraph note')
+doc=structuredClone(secDoc);renderDoc();renderPanel()
+check(!!$('.resolveMini[data-resolve="27"]'),'resolve button in talk queue')
+$('.resolveMini[data-resolve="27"]').click()
+check(!doc.notes.length&&doc.raw===secRaw,'one-click resolve note')
+nativeReceive(sample)
+
 // Simulate a file-only update with a genuine post-write hash from the native bridge.
 const inPlace=make()
 inPlace.raw=inPlace.raw.replace(six,last)
@@ -89,4 +220,4 @@ req.beforeHashes['shuffle_2x4.png']='old-hash'
 await applyReply(req,{revised:inPlace.raw})
 check(pending(doc)==='11'&&doc.raw===inPlace.raw,'whole-image in-place change')
 nativeReceive(sample)
-return 'Image batches passed: full & partial, cropped diff, region, unrelated, unselected, duplicates, CRLF, insertion, missing file and in-place updates'
+return 'Image batches passed: full & partial, cropped diff, region, unrelated, unselected, duplicates, CRLF, insertion, missing file, five-note mixed revisions, path aliases, caption evidence, anchor protection, in-place updates'

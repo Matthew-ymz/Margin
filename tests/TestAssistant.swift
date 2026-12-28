@@ -4,6 +4,7 @@
 import Foundation
 enum Providers { static let installed=[true,true,true] }
 final class AssistantJob: @unchecked Sendable {
+    init(sessionIdentity:String?=nil){}
     var progress:(@Sendable (String)->Void)?
     private let signal=DispatchSemaphore(value:0)
     var isRunning:Bool {true}

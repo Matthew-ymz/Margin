@@ -10,6 +10,7 @@ function conversation(id){
   chat:doc.chat,linked:mac.linked,
   get draft(){return draft},set draft(s){draft=s},
   get draftImages(){return draftImages},set draftImages(pics){draftImages=pics},
+  get draftSkills(){return draftSkills},set draftSkills(skills){draftSkills=skills},
   get draftFiles(){return draftFiles},set draftFiles(files){draftFiles=files},
   get ref(){return ref},set ref(s){ref=s},
   set error(s){mac.error=s}
@@ -39,14 +40,14 @@ function sendState(){
  button.classList.toggle('enqueue',!!busy)
  button.innerHTML=busy?(busy.next?'已排队':'排队'):icon('send')
  button.title=title;button.setAttribute('aria-label',title)
- button.disabled=!!busy?.next||!!busy?.canceled||mac.lookup||chatImports.has(draftImages)||(!draft.trim()&&!draftImages.length&&!draftFiles.length)
- $('#prompt').placeholder=busy?(busy.next?'继续写，草稿会保留…':'写下一条，回车排队发送…'):(hasChatMaterial()?'输入问题或改稿要求，也可以直接发送附件…':'提问、改稿，或拖入文件和截图…')
+ button.disabled=!!busy?.next||!!busy?.canceled||mac.lookup||chatImports.has(draftImages)||(!draft.trim()&&!draftImages.length&&!draftFiles.length&&!draftSkills.length)
+ $('#prompt').placeholder=busy?(busy.next?'继续写，草稿会保留…':'写下一条，回车排队发送…'):(hasChatMaterial()?'输入问题或改稿要求，也可以直接发送附件…':'提问、改稿，输入 / 引用技能…')
 }
 function restoreQuestion(t,i){
  const m=t.chat[i]
  if(!m)return
- if(!t.draft&&!t.ref&&!t.draftFiles?.length&&!chatHasImages(t.draftImages||[])){
-  t.chat.splice(i,1);t.draft=m.text;t.ref=m.ref||'';t.draftImages=m.attachments?.slice()||[];t.draftFiles=m.files?.slice()||[]
+ if(!t.draft&&!t.ref&&!t.draftSkills?.length&&!t.draftFiles?.length&&!chatHasImages(t.draftImages||[])){
+  t.chat.splice(i,1);t.draft=m.text;t.ref=m.ref||'';t.draftImages=m.attachments?.slice()||[];t.draftFiles=m.files?.slice()||[];t.draftSkills=copiedSkills(m.skills)
  }else{
   delete m.waiting;m.failed=true
  }
@@ -64,7 +65,7 @@ function messageActions(){
    if(queued){
     if(mac.inflight?.next?.nonce!==m.waiting)return
     mac.inflight.next=null
-   }else if(draft||ref||hasChatMaterial())return toast('请先保留当前输入框中的内容。')
+   }else if(draft||ref||draftSkills.length||hasChatMaterial())return toast('请先保留当前输入框中的内容。')
    restoreQuestion(conversation(mac.thread),i)
    refreshSidebar();$('#prompt').focus()
   }
@@ -84,6 +85,7 @@ function nativeRun(mode,text){
  const keepChat=batch&&hasChatMaterial()
  const req={mode,text,nonce:freshID(),key:mac.key,thread:mac.thread,...selectedModel(),provider:who,
             label:choiceLabel(),isolated:mac.isolated,workspace:activeProject()?.selector||'',raw:doc.raw,question:keepChat?'':draft.trim(),quote:ref}
+ req.skills=keepChat?[]:draftSkills.slice()
  req.editChat=!batch&&chatCanEdit()
  if(batch||req.editChat){
   req.base=structuredClone(doc);req.version=stamp()
@@ -96,6 +98,7 @@ function nativeRun(mode,text){
   req.regionNotes=pending.filter(n=>n.region)
   req.references=pending.filter(hasAttachments).map(n=>({id:n.id,attachments:[...n.attachments]}))
   if(req.workspace){
+   req.directory=mac.directory;req.projectRoot=activeProject().path
    req.pictures=imageEntries(req.base.raw)
    req.imagePaths=noteImagePaths(pending,req.pictures)
   }
@@ -103,6 +106,7 @@ function nativeRun(mode,text){
   mac.skipped.clear()
  }else{
   const m={from:-1,text:req.question,ref}
+  if(req.skills.length)m.skills=req.skills
   if(draftImages.length){
    req.chatImages=draftImages.slice()
    m.attachments=req.chatImages
@@ -118,7 +122,7 @@ function nativeRun(mode,text){
   doc.chat.push(m)
   ref=''
  }
- if(!keepChat)draft=''
+ if(!keepChat){draft='';draftSkills=[];closeSkills()}
  if(prior){
   refreshSidebar(true);$('#prompt')?.focus();checkpoint()
   return
@@ -161,7 +165,7 @@ async function runJob(req){
   }
   if(req.canceled||mac.key!==key)throw Error('本轮已停止。')
   const selection=batch||req.editChat?{version:req.version,targets:[...req.target],question:req.question,beforeHashes:req.beforeHashes||{}}:{}
-  let res=await bridge('ask',{...selection,editChat:req.editChat,files:req.files||[],references:req.references||[],chatImages:req.chatImages||[],text:askText,markdown:workspace?req.raw:'',nonce,model:req.model,
+  let res=await bridge('ask',{...selection,editChat:req.editChat,skills:req.skills.map(s=>s.id),files:req.files||[],references:req.references||[],chatImages:req.chatImages||[],text:askText,markdown:workspace?req.raw:'',nonce,model:req.model,
                                 effort:req.effort,batch,workspace,thread,agent:agents[provider]})
   if(req.canceled||mac.key!==key)throw Error('本轮已停止。')
   const t=conversation(thread)
@@ -196,9 +200,9 @@ async function runJob(req){
   if(!batch){
    if(!req.answered)restoreQuestion(t,t.chat.length-(req.next?2:1))
   }
-  else if(req.question){
-   if(!t.draft&&!t.draftFiles?.length&&!chatHasImages(t.draftImages||[]))t.draft=req.question
-   else t.chat.push({from:-1,text:req.question,failed:true})
+  else if(req.question||req.skills.length){
+   if(!t.draft&&!t.draftSkills?.length&&!t.draftFiles?.length&&!chatHasImages(t.draftImages||[])){t.draft=req.question;t.draftSkills=req.skills.slice()}
+   else t.chat.push({from:-1,text:req.question,skills:req.skills,failed:true})
   }
  }finally{
   if(req.tempRegionRefs?.length)bridge('cleanRegionRef',{paths:req.tempRegionRefs}).catch(()=>{})

@@ -80,12 +80,15 @@ final class WindowController:NSObject, WKNavigationDelegate,WKScriptMessageHandl
             pending=nil;pendingFragment=""
             js("nativeReceive(info);if(fragment)goToNoteFragment(fragment)",["info":info,"fragment":fragment])
         }
+        watchDocument()
+        #endif
+    }
+    private func watchDocument(){
         if let url=store.path,store.writable {
             watcher?.stop();lastNotice="same"
             watcher=FileWatcher(url:url){[weak self] in self?.checkFile()}
             checkFile()
         }
-        #endif
     }
     func webViewWebContentProcessDidTerminate(_ webView:WKWebView){
         stopAll();ready=false;pending=try? store.open(store.path)
@@ -120,6 +123,67 @@ final class WindowController:NSObject, WKNavigationDelegate,WKScriptMessageHandl
         web.navigationDelegate=nil
         owner?.windows.removeAll{$0===self}
     }
+    private func evaluateLinkTask(_ code:String,_ args:Object=[:])async throws->Any{
+        try await withCheckedThrowingContinuation{ continuation in
+            web.callAsyncJavaScript(code,arguments:args,in:nil,in:.page){continuation.resume(with:$0)}
+        }
+    }
+
+    // Only lock tabs that actually refer to the old file. Late writes use the
+    // normal disk checks. On failure, resume each editor at its original URL.
+    private func renameWithLinks(_ name:String,token:String,state:String)async throws->Object{
+        guard let old=store.path,let owner,!owner.renaming else{throw MarginError.message("请等上一份文稿改名完成。")}
+        owner.renaming=true
+        var locked=[WindowController]()
+        defer{
+            owner.renaming=false
+            for peer in locked{peer.js("finishLinkUpdate(null)")}
+        }
+        func others()->[URL]{owner.windows.filter{$0 !== self}.compactMap{$0.store.path}}
+        let new=try store.renameDestination(name,token:token,otherTabs:others())
+        if new.path==old.path{return ["key":store.key,"name":store.label]}
+        let folder=old.deletingLastPathComponent(),root=WorkspaceMatch.gitRoot(folder) ?? folder
+        var drafts=[URL:String]()
+        for peer in owner.windows where peer !== self && peer.ready {
+            guard let url=peer.store.path,NoteLink.isNote(url),WorkspaceMatch.contains(url,root) else{continue}
+            if let text=try await peer.evaluateLinkTask("return doc && doc.raw!==mac.raw ? doc.raw : null") as? String{drafts[url]=text}
+        }
+        let plan=try await NoteIndex.shared.plan(from:old,to:new,drafts:drafts)
+        for item in plan.changes{
+            guard let peer=owner.windows.first(where:{$0.store.path==item.file}) else{continue}
+            guard peer.ready,!peer.closing,peer.jobs.isEmpty,!peer.exporting,
+                  try await peer.evaluateLinkTask("return await prepareLinkUpdate(expected)",["expected":item.original]) as? Bool==true else{
+                throw MarginError.message("「"+item.file.lastPathComponent+"」正在编辑或有未同步改动，请稍后重试。")
+            }
+            locked.append(peer)
+        }
+        guard ready,!closing,store.key==token,jobs.isEmpty,owner.windows.contains(where:{$0===self}) else{
+            throw MarginError.message("文稿状态有变化，请重试。")
+        }
+        for peer in owner.windows where plan.changes.contains(where:{$0.file==peer.store.path}){
+            guard locked.contains(where:{$0===peer}),peer.ready,!peer.closing,peer.jobs.isEmpty else{
+                throw MarginError.message("引用文稿状态有变化，请重试。")
+            }
+        }
+        _=try LinkedDocument.apply(plan.changes,root:store.root,from:old,to:new){
+            try store.rename(name,token:token,state:state,otherTabs:others())
+        }
+        NoteIndex.shared.invalidate(plan.changes.map{$0.file}+[old,new])
+        watchDocument()
+        for peer in locked{
+            if let path=peer.store.path,let info=try? peer.store.open(path){
+                peer.js("finishLinkUpdate(info)",["info":info])
+                peer.watchDocument()
+            }else{
+                peer.js("finishLinkUpdate(null)")
+                peer.notice("链接已在磁盘更新，请重新打开文稿。")
+            }
+        }
+        locked.removeAll()
+        owner.renamed(self,from:old)
+        return ["key":store.key,"name":store.label,"links":plan.count,"files":plan.changes.count,"limited":plan.limited]
+    }
+
     func userContentController(_ userContentController:WKUserContentController,didReceive message:WKScriptMessage,replyHandler reply:@escaping (Any?,String?)->Void) {
         guard message.frameInfo.isMainFrame, message.frameInfo.request.url==html,
               let b=message.body as? Object,let op=b["op"] as? String else {reply(nil,"未知调用");return}
@@ -158,6 +222,12 @@ final class WindowController:NSObject, WKNavigationDelegate,WKScriptMessageHandl
                 if let terms=b["terms"] as? Bool{prefs.set(terms,forKey:"showTerms")}
                 reply(["terms":prefs.object(forKey:"showTerms") as? Bool ?? true,"theme":prefs.string(forKey:"readingTheme") ?? "system",
                        "outline":prefs.bool(forKey:"readingOutline")],nil)
+            case "skills":
+                guard key==store.key else{throw MarginError.message("文稿已切换。")}
+                DispatchQueue.global(qos:.userInitiated).async{
+                    let list=SkillLibrary.current.catalog().map{$0.row}
+                    DispatchQueue.main.async{reply(list,nil)}
+                }
             case "models":
                 guard key==store.key,let agent=b["agent"] as? String else {reply(nil,"请重新打开模型菜单。");return}
                 let path=store.path,selector=b["workspace"] as? String ?? ""
@@ -215,6 +285,19 @@ final class WindowController:NSObject, WKNavigationDelegate,WKScriptMessageHandl
             case "open","sample":
                 reply(true,nil)
                 DispatchQueue.main.async { [weak self] in if op=="open" {self?.group?.chooseFile()}else{self?.owner?.open(nil,in:self?.group)} }
+            case "beginRename":
+                guard key==store.key,group?.selected===self else{throw MarginError.message("文档已切换。")}
+                group?.strip.beginRename(self)
+                reply(true,nil)
+            case "rename":
+                guard key==store.key,let state=b["state"] as? String,!closing else{
+                    throw MarginError.message("文档已切换或正在关闭。")
+                }
+                guard jobs.isEmpty,!exporting else{throw MarginError.message("请等当前任务结束后再重命名。")}
+                Task { @MainActor in
+                    do{reply(try await renameWithLinks(content,token:key,state:state),nil)}
+                    catch{reply(nil,error.localizedDescription)}
+                }
             case "history":
                 reply(owner?.history() ?? [],nil)
             case "recent","reveal":
@@ -373,6 +456,10 @@ final class WindowController:NSObject, WKNavigationDelegate,WKScriptMessageHandl
                 reply(true,nil)
             case "save","commit":
                 guard !jobs.values.contains(where:{$0.batch}) else {throw MarginError.message("正在处理批注，请稍后再写入改文。")}
+                if op=="commit",let id=b["recovery"] as? String,!id.isEmpty,let file=store.path {
+                    let root=store.root.deletingLastPathComponent()
+                    try PendingRevision.find(id,file:file,root:root).verifyResult()
+                }
                 try store.replace(content,token:key,backup:op=="commit")
                 reply(true,nil)
             case "pdf":
@@ -409,11 +496,12 @@ final class WindowController:NSObject, WKNavigationDelegate,WKScriptMessageHandl
                 guard (batch ? chat.isEmpty:refs.isEmpty) else{throw MarginError.message("图片与当前操作不符，请重新确认。")}
                 let documents=store.chatFiles
                 let files=b["files"] as? [Object] ?? []
+                let skills=b["skills"] as? [String] ?? []
                 guard !batch || files.isEmpty else{throw MarginError.message("聊天文件不能作为批注发送。")}
                 let editChat = !batch && store.writable && store.path.map(NoteLink.isNote)==true && b["editChat"] as? Bool==true
                 let selection=(batch || editChat) ? ReviewSelection(version:b["version"] as? String ?? "",targets:b["targets"] as? [Int] ?? [],
                     instructions:b["question"] as? String ?? "",hashes:b["beforeHashes"] as? [String:String] ?? [:],chat:editChat):nil
-                let job=AssistantJob()
+                let job=AssistantJob(sessionIdentity:store.sessionIdentity)
                 jobs[nonce]=(thread,batch,job)
                 job.progress = { [weak self] label in
                     DispatchQueue.main.async { [weak self] in
@@ -433,7 +521,8 @@ final class WindowController:NSObject, WKNavigationDelegate,WKScriptMessageHandl
                         defer{images.clear()}
                         let material=try FileReferences(files,library:documents,beside:workspace.isEmpty ? nil:path,inline:workspace.isEmpty && agent != "codex")
                         defer{material.clear()}
-                        return try job.run(content+images.guide+material.guide,agent:agent,model:model,batch:batch,file:path,selector:workspace,thread:thread,links:links,markdown:markdown,effort:effort,images:images.files,selection:selection){
+                        let guide=try SkillLibrary.current.guide(ids:skills,inline:workspace.isEmpty && agent != "codex")
+                        return try job.run(content+guide+images.guide+material.guide,agent:agent,model:model,batch:batch,file:path,selector:workspace,thread:thread,links:links,markdown:markdown,effort:effort,images:images.files,selection:selection){
                             DispatchQueue.main.async { [self] in
                                 notice("连接检查中断，尚未生成。正在重试一次…")
                                 #if MARGIN_TEST

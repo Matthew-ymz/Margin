@@ -1,6 +1,8 @@
 // Each message captures its own file list. Only metadata is kept in the
 // WebView. The native host owns the file snapshots and request copies.
-let draftFiles=[]
+let draftFiles=[],draftSkills=[]
+const validSkills=items=>items==null||Array.isArray(items)&&items.every(s=>s&&validImageId(s.id)&&typeof s.name==='string')
+const copiedSkills=items=>items&&validSkills(items)?items.slice():[]
 const maxChatFiles=8
 const validChatFiles=files=>files==null||Array.isArray(files)&&files.length<=maxChatFiles&&files.every(f=>f&&validImageId(f.id)&&typeof f.name==='string'&&Number.isSafeInteger(f.size)&&f.size>0)
 const hasChatMaterial=()=>chatHasImages()||draftFiles.length>0
