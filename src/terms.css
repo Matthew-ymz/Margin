@@ -6,6 +6,7 @@ article .glossFold>table{margin:0}
 article .glossFold>table th,article .glossFold>table td{border-width:0 1px 1px 0}
 article .glossFold>table td:first-child{min-width:8em}
 .termWord{cursor:pointer;text-decoration:underline dotted color-mix(in srgb,var(--link) 58%,transparent) 1.2px;text-underline-offset:.25em}
+.termWord.savedTerm{text-decoration-color:var(--link);text-decoration-thickness:1.5px}
 .termFormula,.termFormula *{cursor:pointer}
 .termFormula:not(.display):hover,.termFormula:focus-visible{background:var(--wash);border-radius:4px}
 .termActive,.termRow.termActive{background:var(--select);border-radius:4px}

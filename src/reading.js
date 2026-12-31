@@ -13,8 +13,9 @@ function readingMenu(){
  const b=$('#type')
  popup(b,`<div class="readingSize"><button data-f="smaller" aria-label="缩小字号">${icon('minus')}</button><span>${size} px</span><button data-f="larger" aria-label="放大字号">${icon('plus')}</button></div>
  <div class="colors">${Object.entries(themes).map(([key,label])=>`<button data-f="color" data-choice="${key}"><i class="swatch ${key}"></i>${label}<span class="space"></span>${theme===key?icon('ok'):''}</button>`).join('')}</div>
+ <button data-f="appendices" role="checkbox" aria-checked="${collapseAppendices}">${icon('list')}默认折叠附录<span class="space"></span>${collapseAppendices?icon('ok'):''}</button>
  ${menuItem('terms',termsEnabled?'关闭术语注解':'开启术语注解','note')}${menuItem('font',article.classList.contains('serif')?'切换到黑体':'切换到宋体','pen')}${menuItem('focus','收起侧栏','focus')}`,
- {terms:toggleTerms,color:t=>{useTheme(t.dataset.choice);storeReading()},smaller:()=>fontSize(-1),larger:()=>fontSize(1),
+ {appendices:toggleAppendixDefault,terms:toggleTerms,color:t=>{useTheme(t.dataset.choice);storeReading()},smaller:()=>fontSize(-1),larger:()=>fontSize(1),
   font:()=>{article.classList.toggle('serif');markers()},focus:()=>side(false)})
 }
 useTheme(theme);colorMedia.addEventListener('change',()=>useTheme(theme))
@@ -37,10 +38,8 @@ function drawTOC(){
  $('#contents').hidden=termTab;$('#termPane').hidden=!termTab
  if(termTab){drawTermBook();return}
  const list=$('#contents')
- chapters=$$('article :is(h1,h2,h3,h4,h5,h6)').map(el=>{
-  const copy=el.cloneNode(true)
-  for(const x of copy.querySelectorAll('.katex-mathml,.footJump'))x.remove()
-  return {el,text:copy.textContent.trim(),depth:+el.tagName[1],offset:el.querySelector('[data-src]')?._bounds?.[0]||0}
+ chapters=[...article.querySelectorAll(headingSelector)].map(el=>{
+  return {el,text:headingText(el),depth:+el.tagName[1],offset:el.querySelector('[data-src]')?._bounds?.[0]||0}
  })
  activeChapter=-1
  const min=Math.min(...chapters.map(c=>c.depth))
@@ -51,9 +50,16 @@ function drawTOC(){
    if(editingSource){commitSource();return}
    alignEditor({offset:c.offset,y:sourceBox.getBoundingClientRect().top+42})
    sourcePosition()
-  }else{readingLock=null;openGlossaryAt(c.el);c.el.scrollIntoView({block:'start'})}
+  }else{
+   readingLock=null
+   if(b.getAttribute('aria-expanded')==='true')c.el.closest('.appendixFold').open=false
+   else revealTarget(c.el)
+   syncAppendixTOC()
+   c.el.scrollIntoView({block:'start'})
+  }
   trackChapter()
  }
+ syncAppendixTOC()
  trackChapter()
 }
 function trackChapter(){
@@ -61,11 +67,16 @@ function trackChapter(){
  let index=0
  const y=paper.getBoundingClientRect().top+62
  const at=sourceMode?editPosition()?.offset:0
+ const items=$('#contents').children
  for(const [i,c] of chapters.entries()){
+  if(items[i].hidden)continue
   if(sourceMode?c.offset<=at:c.el.getBoundingClientRect().top<=y)index=i
   else break
  }
- if(!sourceMode&&paper.scrollTop>0&&paper.scrollTop+paper.clientHeight>=paper.scrollHeight-2)index=chapters.length-1
+ if(!sourceMode&&paper.scrollTop>0&&paper.scrollTop+paper.clientHeight>=paper.scrollHeight-2){
+  index=chapters.length-1
+  while(index>0&&items[index].hidden)index--
+ }
  if(index===activeChapter)return
  activeChapter=index
  const list=$('#contents'),b=list.children[index]
@@ -158,7 +169,7 @@ function moveToHit(scroll){
   if(CSS.highlights&&window.Highlight)CSS.highlights.set('reading-hit',new Highlight(hit))
   else (hit.startContainer.parentElement||article).classList.add('searchFocus')
   if(scroll){
-   openGlossaryAt(hit.startContainer.nodeType===3?hit.startContainer.parentElement:hit.startContainer)
+   revealTarget(hit.startContainer.nodeType===3?hit.startContainer.parentElement:hit.startContainer)
    const pos=hit.getBoundingClientRect(),view=paper.getBoundingClientRect()
    readingLock=null
    paper.scrollTop+=pos.top-view.top-paper.clientHeight*.35

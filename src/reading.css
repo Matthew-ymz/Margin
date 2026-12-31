@@ -48,6 +48,22 @@ article pre,article code,article th,.rich code,.rich pre,.rule,.projectInfo,.his
 .metadataBox{font-size:13px;color:var(--sub);margin-bottom:17px}
 .metadataBox summary,.replyReport summary{cursor:pointer}
 .metadataBox div{background:var(--soft);white-space:pre-wrap;padding:10px 14px;border-radius:8px;font:12px/1.65 Menlo,monospace}
+.appendixFold{margin:1.3em 0 .85em;border-top:1px solid var(--line)}
+article hr+.appendixFold,.appendixFold:has(>hr:last-child)[open]+.appendixFold{border-top:0}
+article hr:has(+.appendixFold),.appendixFold>hr:last-child{margin-bottom:0}
+.appendixFold+.appendixFold{margin-top:0}
+/* WebKit can still report rectangles for collapsed details. Hidden text
+   must not leave comment buttons or edit markers in the page margins. */
+.appendixFold:not([open])>:not(summary){display:none!important}
+.appendixFold>summary{display:block;position:relative;cursor:pointer;list-style:none;padding:.78em 0 0 1.35em}
+.appendixFold>summary::-webkit-details-marker{display:none}
+.appendixFold>summary>:is(h1,h2,h3,h4,h5,h6){margin:0;font-size:1.06em;line-height:1.55}
+.appendixFold>summary:hover>*{color:var(--link)}
+.appendixFold[open]>summary{margin-bottom:.68em}
+.appendixFold>summary:before,#contents button[aria-expanded]:before{content:"";display:inline-block;width:.42em;height:.42em;border:solid var(--link);border-width:0 2px 2px 0;transform:rotate(-45deg)}
+.appendixFold>summary:before{position:absolute;left:.15em;top:1.31em}
+#contents button[aria-expanded]:before{margin:0 .62em .1em 0}
+.appendixFold[open]>summary:before,#contents button[aria-expanded=true]:before{transform:rotate(45deg)}
 article blockquote.callout,.rich .callout{--calloutColor:var(--link);margin:16px 0;padding:12px 18px 14px;border:0;border-left:3px solid var(--calloutColor);border-radius:5px 10px 10px 5px;background:color-mix(in srgb,var(--calloutColor) 7%,var(--page));color:var(--ink)}
 .callout:before{content:attr(data-title);display:block;color:var(--calloutColor);font-weight:600;font-size:.92em;line-height:1.7}
 .callout:is(.callout-TIP,.callout-SUCCESS){--calloutColor:var(--good)}
@@ -55,6 +71,7 @@ article .callout:is(.callout-WARNING,.callout-CAUTION,.callout-DANGER){--callout
 article .callout.callout-IMPORTANT{--calloutColor:#9268c9}
 a.link,.footJump{color:var(--link);text-underline-offset:3px}
 a.link[href]{cursor:pointer}
+a.webLink{-webkit-user-drag:none;-webkit-user-select:text;user-select:text}
 .footJump{padding:0 2px;vertical-align:baseline;font-size:inherit}
 .footnotes{border-top:1px solid var(--line);margin-top:32px;padding:16px 0;font-size:.85em}
 .footLine{display:flex;gap:10px;margin:8px 0}

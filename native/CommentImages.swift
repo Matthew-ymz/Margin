@@ -33,7 +33,7 @@ struct CommentImages: Sendable {
         try FileManager.default.setAttributes([.posixPermissions:0o600],ofItemAtPath:dest.path)
         return id
     }
-    private func png(_ bytes:Data,edge:Int)throws->Data{
+    static func png(_ bytes:Data,edge:Int)throws->Data{
         guard bytes.count<=Self.maxBytes else{throw MarginError.message("请选择 32 MB 以内的图片。")}
         guard let src=CGImageSourceCreateWithData(bytes as CFData,nil),
               let kind=CGImageSourceGetType(src),let type=UTType(kind as String),
@@ -52,10 +52,10 @@ struct CommentImages: Sendable {
         guard CGImageDestinationFinalize(dst),data.length<=Self.maxBytes else{throw MarginError.message("图片过大，请截取需要的部分。")}
         return data as Data
     }
-    func add(_ bytes:Data)throws->String {try write(png(bytes,edge:4096))}
+    func add(_ bytes:Data)throws->String {try write(Self.png(bytes,edge:4096))}
     func display(_ id:String,small:Bool)throws->String{
         let data=try read(id)
-        let pngData=small ? try png(data,edge:200):data
+        let pngData=small ? try Self.png(data,edge:200):data
         return "data:image/png;base64,"+pngData.base64EncodedString()
     }
     static func ids(_ doc:Object)->Set<String>{
@@ -88,7 +88,7 @@ struct CommentImages: Sendable {
                   identifier(bytes)==id,bytes.starts(with:[137,80,78,71,13,10,26,10]) else{
                 throw MarginError.message("审阅记录里的图片缺失或损坏。")
             }
-            _=try png(bytes,edge:200)
+            _=try Self.png(bytes,edge:200)
             _=try write(bytes)
         }
         return String(decoding:try JSONSerialization.data(withJSONObject:record),as:UTF8.self)

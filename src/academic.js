@@ -79,7 +79,7 @@ function isNoteLink(href){
 const baseValidateLink=md.validateLink
 md.validateLink=href=>baseValidateLink(href)||(desktop&&isNoteLink(href))
 function linkHTML(href){
- if(/^https?:\/\//i.test(href))return `<a class="link" href="${esc(href)}" rel="noopener noreferrer" title="⌘ + 点击在浏览器打开">`
+ if(/^https?:\/\//i.test(href))return `<a class="link webLink" href="${esc(href)}" draggable="false" rel="noopener noreferrer" title="在浏览器打开 · ${esc(href)}">`
  if(href.startsWith('#'))return `<a class="link" href="${esc(href)}" data-fragment="${esc(href)}">`
  if(desktop&&isNoteLink(href))return `<a class="link noteLink" href="${esc(href)}" data-note-href="${esc(href)}" title="在 Margin 中打开 · ${esc(href)}">`
  return '<a class="link localText">'
@@ -111,27 +111,51 @@ md.core.ruler.after('linkify','doi',s=>{
   })
  }
 })
+// WebKit can emit a click after a drag that ended back on its starting
+// character. Keep the gesture as well as checking the resulting selection.
+let linkPress=null
+document.addEventListener('pointerdown',e=>{
+ const link=e.target.closest('a.link[href]')
+ linkPress=link&&e.button===0?{link,x:e.clientX,y:e.clientY,id:e.pointerId,dragged:false}:null
+ // WebKit suppresses text selection starting on a live anchor, even with
+ // draggable=false. Let it place the caret normally on the initial press.
+ if(linkPress&&e.pointerType==='mouse'&&!e.ctrlKey&&link.matches('.webLink')){
+  const href=link.getAttribute('href')
+  link.removeAttribute('href')
+  linkPress.restore=()=>link.setAttribute('href',href)
+  setTimeout(linkPress.restore,0)
+ }
+},true)
+function trackLinkDrag(e){
+ if(linkPress&&linkPress.id===e.pointerId&&Math.hypot(e.clientX-linkPress.x,e.clientY-linkPress.y)>5)linkPress.dragged=true
+}
+document.addEventListener('pointermove',trackLinkDrag,true)
+document.addEventListener('pointerup',e=>{trackLinkDrag(e);linkPress?.restore?.()},true)
+document.addEventListener('pointercancel',()=>{if(linkPress)linkPress.dragged=true},true)
 document.addEventListener('click',event=>{
  const foot=event.target.closest('[data-foot]')
  if(foot){
   const root=foot.closest('article,.rich')
   const to=root?.querySelector('[data-anchor="'+CSS.escape(foot.dataset.foot)+'"]')
-  if(to){readingLock=null;to.scrollIntoView({block:'center'});to.animate?.([{backgroundColor:'#f4da88'},{backgroundColor:'transparent'}],{duration:900})}
+  if(to){readingLock=null;revealTarget(to);to.scrollIntoView({block:'center'});to.animate?.([{backgroundColor:'#f4da88'},{backgroundColor:'transparent'}],{duration:900})}
   return
  }
  const link=event.target.closest('a.link')
  if(!link)return
  event.preventDefault()
+ const press=linkPress
+ linkPress=null
+ if(!getSelection().isCollapsed||event.button!==0||(event.detail&&press&&(press.link!==link||press.dragged)))return
  if(link.dataset.noteHref){
-  if(event.isTrusted&&getSelection().isCollapsed)openNoteLink(link.dataset.noteHref)
+  if(event.isTrusted)openNoteLink(link.dataset.noteHref)
  }else if(link.dataset.fragment){
   let slug=link.dataset.fragment.slice(1)
   try{slug=decodeURIComponent(slug)}catch{}
   if(desktop)return goToNoteFragment(slug)
   const target=$$('article :is(h1,h2,h3,h4,h5,h6)').find(el=>el.textContent.toLowerCase().trim().replace(/\s+/g,'-')===slug.toLowerCase())
-  if(target){openGlossaryAt(target);target.scrollIntoView({block:'start'})}
- }else if(event.isTrusted&&(event.metaKey||event.ctrlKey)&&/^https?:\/\//i.test(link.href)){
-  if(desktop)bridge('url',{text:link.href}).catch(e=>toast(issue(e)))
+  if(target){revealTarget(target);target.scrollIntoView({block:'start'})}
+ }else if(event.isTrusted&&/^https?:\/\//i.test(link.href)){
+  if(desktop)bridge('url',{text:link.href}).then(ok=>{if(!ok)toast('系统未能打开链接，请检查默认浏览器。')}).catch(e=>toast(issue(e)))
   else window.open(link.href,'_blank','noopener,noreferrer')
  }
 })

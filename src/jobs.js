@@ -98,6 +98,7 @@ function nativeRun(mode,text){
   req.regionNotes=pending.filter(n=>n.region)
   req.references=pending.filter(hasAttachments).map(n=>({id:n.id,attachments:[...n.attachments]}))
   if(req.workspace){
+   req.batchID=req.nonce
    req.directory=mac.directory;req.projectRoot=activeProject().path
    req.pictures=imageEntries(req.base.raw)
    req.imagePaths=noteImagePaths(pending,req.pictures)
@@ -151,9 +152,11 @@ async function runJob(req){
   if(!workspace&&new TextEncoder().encode(req.text).length>180000)throw Error('本轮内容过长，请缩短问题。')
   let askText=req.text
   if(req.editChat&&!workspace)askText+=localEditInstructions(nonce)
-  if(req.imagePaths?.size){
-   const paths=[...new Set(req.imagePaths.values())]
-   req.beforeHashes=await bridge('imageHash',{paths,backup:true}).catch(()=>({}))
+  if(req.pictures?.length){
+   // A request anchored in text can change an existing file elsewhere.
+   // Only take backups for the targeted pictures, as before.
+   const paths=[...new Set(req.pictures.map(p=>p.path))]
+   req.beforeHashes=await bridge('imageHash',{paths,backupPaths:[...req.imagePaths.values()]}).catch(()=>({}))
   }
   if(batch&&workspace&&req.regionNotes?.length){
    const refs=await createRegionRefs(req.regionNotes)
@@ -164,7 +167,8 @@ async function runJob(req){
    }
   }
   if(req.canceled||mac.key!==key)throw Error('本轮已停止。')
-  const selection=batch||req.editChat?{version:req.version,targets:[...req.target],question:req.question,beforeHashes:req.beforeHashes||{}}:{}
+  const selection=batch||req.editChat?{version:req.version,targets:[...req.target],manual:[...req.selected].filter(id=>!req.target.has(id)),
+   question:req.question,beforeHashes:req.beforeHashes||{}}:{}
   let res=await bridge('ask',{...selection,editChat:req.editChat,skills:req.skills.map(s=>s.id),files:req.files||[],references:req.references||[],chatImages:req.chatImages||[],text:askText,markdown:workspace?req.raw:'',nonce,model:req.model,
                                 effort:req.effort,batch,workspace,thread,agent:agents[provider]})
   if(req.canceled||mac.key!==key)throw Error('本轮已停止。')

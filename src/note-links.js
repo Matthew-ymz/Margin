@@ -25,10 +25,8 @@ function goToNoteFragment(fragment){
  }else{
   const slug=s=>s.trim().toLowerCase().replace(/[^\p{L}\p{N}\s_-]/gu,'').replace(/\s+/g,'-')
   const used=new Set()
-  for(const h of $$('article :is(h1,h2,h3,h4,h5,h6)')){
-   const copy=h.cloneNode(true)
-   for(const t of copy.querySelectorAll('.katex-mathml,.footJump'))t.remove()
-   const name=copy.textContent.trim(),base=slug(name)
+  for(const h of article.querySelectorAll(headingSelector)){
+   const name=headingText(h),base=slug(name)
    let id=base,n=1
    while(used.has(id))id=base+'-'+n++
    used.add(id)
@@ -44,8 +42,8 @@ function goToNoteFragment(fragment){
   if(end!=null)sourceBox.setSelectionRange(rawToText(offset),rawToText(end))
   sourcePosition()
  }else{
-  if(el)openGlossaryAt(el)
-  if(offset!=null)alignReader({offset,y:paper.getBoundingClientRect().top+54})
+  if(el)revealTarget(el)
+  if(offset!=null)alignReader({offset,y:paper.getBoundingClientRect().top+54},true)
   else el.scrollIntoView({block:'start'})
   el?.animate?.([{backgroundColor:'var(--select)'},{backgroundColor:'transparent'}],{duration:1600})
  }

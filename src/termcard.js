@@ -62,7 +62,7 @@ function showTermCard(entries,el,box=null,lookup=false,selected=0,editing=false)
  if($('#askTerm'))$('#askTerm').onclick=()=>askTerm(entry)
  if($('#defineWithAI')){
   $('#defineWithAI').disabled=!!termJob
-  $('#defineWithAI').title=providerName()+' · '+choiceLabel()+' · 生成简洁直白的概念解读（优先一般语义，少公式）'
+  $('#defineWithAI').title=providerName()+' · '+choiceLabel()+' · 只用词语和附近短句生成释义，已有释义时点击可重新生成'
   $('#defineWithAI').onclick=()=>extractTerms(entry)
  }
  if($('#keepTerm'))$('#keepTerm').onclick=()=>{
@@ -91,7 +91,7 @@ function askTerm(entry){
 function explainTerm(el,event){
  if(!el||!el.isConnected||sourceMode||dialog.open||!getSelection().isCollapsed)return
  if(el===activeWord){clearTip();return}
- const entries=el._entries||[definitions.get(el.dataset.term)].filter(Boolean)
+ let entries=el._entries||[definitions.get(el.dataset.term)].filter(Boolean)
  let index=0,rect=el.getBoundingClientRect()
  if(event?.type==='click'){
   const glyph=event.target.closest('.katex-html .mord,.katex-html .mop')
@@ -110,6 +110,8 @@ function explainTerm(el,event){
    rect=[...el.getClientRects()].find(r=>r.top<=event.clientY&&event.clientY<=r.bottom)||rect
   }
  }
+ const at=el.firstChild?._source??el._bounds?.[0]
+ if(at!=null)entries=entries.map(e=>({...e,queryStart:at,queryText:el.classList.contains('termWord')?el.textContent:undefined}))
  showTermCard(entries,el,rect,false,index)
 }
 article.addEventListener('click',e=>{
@@ -132,10 +134,16 @@ function lookupSelection(selected,box){
  const found=known?[known]:mathLike?indexSymbols()(tex):[]
  const where=mappedBlocks.find(b=>b.lo<=selected.start&&b.hi>selected.start)?.el||blocks.find(b=>b.a<=selected.start&&b.b>selected.start)?.el
  tools.hidden=true;getSelection().removeAllRanges()
- const item={id,label:mathLike?'':word,symbols:mathLike?[tex]:[],where,anchor:word,kind:'划词',explanation:''}
- const last=termBook.lookedUp
- if(last&&last.anchor===word&&last.version===termVersion(doc.raw))Object.assign(item,{kind:'AI 释义',explanation:last.explanation})
- showTermCard(found.length?found:[item],null,box,true)
+ const start=selected.start+selected.quote.indexOf(word)
+ const origin={queryText:word,queryStart:doc.raw.startsWith(word,start)?start:selected.start}
+ const item={...origin,id,label:mathLike?'':word,symbols:mathLike?[tex]:[],where,anchor:word,kind:'划词',explanation:''}
+ const entries=found.length?found.map(e=>({...e,...origin})):[item]
+ if(desktop)for(const entry of entries){
+  if(entry.weight===6)continue
+  const recent=definitionPreviews.get(previewKey(entry))
+  if(recent)Object.assign(entry,{kind:'AI 释义',explanation:recent,unsaved:true})
+ }
+ showTermCard(entries,null,box,true)
 }
 $('#lookupWord').onclick=()=>lookupSelection(selection,selection?.box)
 $('#sourceLookup').onclick=()=>{

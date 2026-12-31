@@ -14,11 +14,14 @@ for(let i=0;i<80&&(!$('.photoShow img')?.naturalWidth||$('#ok').disabled);i++)aw
 check(drop.defaultPrevented&&$('.photoShow img')?.naturalWidth,'drag')
 $('#ok').click()
 check(doc.notes[0].attachments.length===1&&doc.raw===prior&&validate(doc)&&$('.photoBadge'),'image-only note')
-const note=doc.notes[0]
+const id=doc.notes[0].attachments[0]
 mac.isolated=true;who=0
 await batchButton()
-check(!mac.batch&&$('#toast').textContent.includes('独立 Codex'),'independent unsupported')
+check(!mac.batch&&!mac.error&&doc.raw.includes('测试改文')&&!doc.notes.length,'independent image-only batch '+mac.error)
+await undoBatch(historyStack.at(-1))
+const note=doc.notes[0]
+check(note?.attachments[0]===id&&doc.raw===prior,'undo lost image')
 showTab('notes');$('[data-edit]').click();$('.photoRemove').click()
 $('#bodyText').value='文字';$('#ok').click()
 check(!note.attachments&&doc.raw===prior,'remove the only image')
-return 'Synthetic file drop, image-only note, unsupported route and removal passed'
+return 'Synthetic file drop, image-only note, standalone Antigravity, undo and removal passed'

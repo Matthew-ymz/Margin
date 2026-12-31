@@ -25,7 +25,7 @@ function selectionControls(){
   if(pick){pick.checked=!!n&&n===total;pick.indeterminate=n>0&&n!==total}
  }
  if(tab==='notes'&&all.length){
-  const top=panel.querySelector('.subhead')
+  const top=$('#openHeading')
   top.innerHTML='<label class="line"><input type="checkbox" id="pickAll">全选</label><span id="pickedCount"></span>'
   $('#pickAll').onchange=e=>{
    for(const n of all)e.target.checked?mac.skipped.delete(n.id):mac.skipped.add(n.id)
@@ -36,7 +36,7 @@ function selectionControls(){
  const rows=tab==='talk'?$$('.queueitem'):$$('.card[data-id]')
  for(const row of rows){
   const n=noteBy(row.dataset.id)
-  if(!n||n.detached)continue
+  if(!n||n.detached||needsCheck(n))continue
   const box=document.createElement('input');box.type='checkbox';box.dataset.pick=n.id
   box.checked=!mac.skipped.has(n.id);box.disabled=!!mac.batch?.selected.has(n.id)
   box.setAttribute('aria-label','本次处理批注 '+n.id)
@@ -65,16 +65,19 @@ function shiftMarks(list,a,b,len){
  })
 }
 function moveUnread(a,b,len){mac.unread=shiftMarks(mac.unread,a,b,len)}
-function registerChanges(before,next,known){
+function nextMarks(before,next,known){
  const edits=[...(known||diffSpans(before.raw,next.raw))].sort((a,b)=>b.a-a.a)
  let list=mac.unread.slice()
  for(const e of edits){
   list=shiftMarks(list,e.a,e.b,e.value.length)
   const log=next.log.find(m=>m.rev===next.rev&&m.after===e.value&&m.before===e.old)
-  list.push({id:freshID(),start:e.a,before:e.old,after:e.value,rev:next.rev,
+  list.push({id:e.changeID||freshID(),start:e.a,before:e.old,after:e.value,rev:next.rev,
    source:e.source||log?.source||'',body:e.body||log?.body||''})
  }
- mac.unread=validMarks(list,next).sort((a,b)=>a.start-b.start)
+ return validMarks(list,next).sort((a,b)=>a.start-b.start)
+}
+function registerChanges(before,next,known){
+ mac.unread=nextMarks(before,next,known)
  mac.currentMark=null
 }
 function paintUnread(atoms){
@@ -163,7 +166,7 @@ function jumpChange(m){
  if(sourceMode)changeView(false)
  const el=markElement(m)
  if(!el){if(m.detached)showTab('review');return}
- openGlossaryAt(el)
+ revealTarget(el)
  readingLock=null
  mac.currentMark=m.id
  const y=el.getBoundingClientRect().top-paper.getBoundingClientRect().top
@@ -238,5 +241,63 @@ function reviewControls(){
   const reports=document.createElement('div')
   reports.innerHTML=mac.reports.slice(0,5).map(r=>`<details class="replyReport"><summary>${esc(r.source)} · 第 ${r.rev} 版处理说明</summary><div class="rich">${md.render(r.text)}</div></details>`).join('')
   panel.prepend(reports);queueMath()
+ }
+}
+
+function recordManualDecision(n,status){
+ const row=doc.batches?.find(b=>b.id===n.outcome?.batch)?.items.find(item=>item.id===n.id)
+ if(row){row.status=status;row.detail=status==='done'?'已手动确认。':'已放回待处理。'}
+}
+function renderChecks(notes){
+ const cards=notes.map(n=>'<div class="card verifyCard" data-id="'+n.id+'">'+
+  (n.detached?'<div class="hint">#'+n.id+' · 原文已移动</div>':quoteCard(n))+
+  '<div class="comment">'+esc(n.body||'附图批注')+'</div>'+
+  '<div class="hint reason">'+esc(n.outcome.detail)+'</div>'+
+  '<div class="row"><button data-return="'+n.id+'">放回待处理</button><span class="space"></span>'+
+  '<button data-resolve="'+n.id+'">'+icon('ok')+'确认已解决</button></div></div>').join('')
+ panel.insertAdjacentHTML('afterbegin','<div class="subhead"><strong>待核对 '+notes.length+' 条</strong><span>不会自动重发</span></div>'+cards)
+ for(const button of $$('[data-return]'))button.onclick=()=>{
+  const n=noteBy(button.dataset.return)
+  if(!needsCheck(n)||mac.committing||mac.syncing)return
+  recordManualDecision(n,'open')
+  delete n.outcome
+  mac.skipped.delete(n.id)
+  refreshNotes();renderPanel();checkpoint()
+  toast(n.detached?'已放回待处理，请重新定位。':'已放回待处理。')
+ }
+}
+function outcomeControls(){
+ const latest=doc.batches?.[0],waiting=checks()
+ if(!latest&&!waiting.length)return
+ if(tab==='talk'&&latest&&!doc.chat.length&&latest.rev===doc.rev){
+  $('#flow').innerHTML='<div class="startMsg"><strong>第 '+doc.rev+' 版 · 本轮 '+latest.items.length+' 条批注</strong><p>'+batchSummary(latest)+'</p><button id="pastEdits">查看逐条结果 '+icon('arrow')+'</button></div>'
+  $('#pastEdits').onclick=()=>showTab('review')
+ }
+ if(waiting.length&&tab!=='notes'){
+  const b=document.createElement('button')
+  b.className='checkNotice'
+  b.innerHTML='<strong>'+waiting.length+' 条待核对</strong><span>不会自动重发</span><span class="space"></span>'+icon('jump')
+  b.onclick=()=>showTab('notes')
+  if(tab==='talk')$('#flow').after(b)
+  else panel.prepend(b)
+ }
+ if(tab!=='review'||!latest)return
+ if(!doc.log.length&&!ordered().length)panel.querySelector('.empty')?.remove()
+ const labels={done:'已解决',open:'未完成',check:'待核对'}
+ const marks=new Map(mac.unread.filter(m=>!m.detached).map(m=>[m.id,m]))
+ const rows=doc.batches.slice(0,5).map((batch,i)=>{
+  const list=batch.items.map(row=>{
+   const link=marks.has(row.changeID)?'<button data-batch-jump="'+esc(row.changeID)+'" aria-label="定位批注 '+row.id+' 的改动">定位 '+icon('jump')+'</button>':''
+   return '<div class="batchEntry"><div>'+link+'<b data-outcome="'+row.status+'">'+labels[row.status]+'</b> #'+row.id+
+    '　'+esc(row.body)+'</div><div class="hint">'+esc(row.detail)+'</div></div>'
+  }).join('')
+  return '<details class="batchRecord" '+(!i?'open':'')+'><summary>第 '+batch.rev+' 版 · '+esc(batch.source)+' · 本轮 '+batch.items.length+' 条<small>'+
+   esc(batchSummary(batch))+'</small></summary>'+list+'</details>'
+ }).join('')
+ if(waiting.length)panel.querySelector('.checkNotice').insertAdjacentHTML('afterend',rows)
+ else panel.insertAdjacentHTML('afterbegin',rows)
+ for(const b of $$('[data-batch-jump]'))b.onclick=()=>{
+  const mark=marks.get(b.dataset.batchJump)
+  if(mark)jumpChange(mark)
  }
 }

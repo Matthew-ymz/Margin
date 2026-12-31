@@ -157,7 +157,6 @@ function nativeSend(){
  if(mac.remote)return syncExternal().then(ok=>{if(ok)return nativeSend()})
  if(mac.lookup)return toast('正在匹配项目，请稍后发送。')
  if(!connected())return nativeSettings()
- if(draftImages.length&&!activeProject()&&agents[who]!=='codex')return toast('当前独立助手无法接收图片。请切换到 Codex 或 Orca 项目，图文已保留。')
  const req=prepare('question',draft)
  if(req.blocked)return toast('本轮内容过长，无法完整发送。请在 Orca 项目中打开文稿。')
 

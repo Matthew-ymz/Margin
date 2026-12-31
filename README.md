@@ -10,13 +10,15 @@
 
 <p>
   <img src="https://img.shields.io/badge/macOS-14%2B%20Apple%20Silicon-000000?style=flat-square&logo=apple&logoColor=white" alt="macOS 14+ Apple Silicon">
-  <img src="https://img.shields.io/badge/Version-0.15.0-213859?style=flat-square" alt="Version 0.15.0">
+  <img src="https://img.shields.io/badge/Version-1.0.0-213859?style=flat-square" alt="Version 1.0.0">
   <img src="https://img.shields.io/badge/Powered%20by-Orca-0A66C2?style=flat-square" alt="Powered by Orca">
   <img src="https://img.shields.io/badge/AI%20Agents-Antigravity%20%7C%20Codex%20%7C%20CodeBuddy-5B5FC7?style=flat-square" alt="Supported AI Agents">
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-PolyForm%20Strict%201.0.0-D97706?style=flat-square" alt="PolyForm Strict License 1.0.0"></a>
 </p>
 
 <p>
+  <a href="https://matthew-ymz.github.io/margin-download/">Download Page</a> ·
+  <a href="https://github.com/Matthew-ymz/Margin/releases/latest">Releases</a> ·
   <a href="#prerequisites">Prerequisites</a> ·
   <a href="#key-features">Key Features</a> ·
   <a href="#keyboard-shortcuts">Shortcuts</a> ·
@@ -112,7 +114,7 @@
 - Selections are saved per document conversation without changing system defaults.
 
 ### Reading, Annotations & Diff Review
-- Supports collapsible YAML frontmatter, bidirectional footnote jumps, GitHub/Obsidian callouts, and `$...$`, `$$...$$`, `\(...\)`, `\[...\]`, `equation`, and `align` math environments.
+- Supports collapsible YAML frontmatter, collapsible Appendix sections ("附录" / "Appendix" / "Appendices", configurable in `Aa`), single-click web & DOI links, bidirectional footnote jumps, GitHub/Obsidian callouts, and `$...$`, `$$...$$`, `\(...\)`, `\[...\]`, `equation`, and `align` math environments.
 - Source mode (`⌘E`) auto-saves after ~0.23s idle (or ~1s during continuous typing) and flushes before switching windows, submitting batches, or quitting.
 - Notes are selected by default and unchecked selections persist to the next round. Batch processing writes directly to the manuscript with local green highlights—confirm or revert individual hunks in the **Changes** tab. Heading-anchored notes match section edits cleanly, displaced edits match flexible verbatim/description receipts, and every pending note also provides a one-click **`✓` Resolve** button.
 

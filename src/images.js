@@ -122,6 +122,7 @@ function openRegionComposer(box,existing=null){
   if(!body&&!photos.count){popBox.querySelector('.regionComposerErr').textContent='请填写批注或添加参考图。';input.focus();return}
   if(existing){
    if((body!==existing.body||photos.changed)&&(existing.source==='示例建议'||names.includes(existing.source)))existing.after=null
+   delete existing.outcome
    existing.body=body;photos.apply(existing)
    focusId=existing.id
   }else{
@@ -143,7 +144,7 @@ function openRegionComposer(box,existing=null){
   }
   closeRegionComposer();refreshNotes();renderPanel();drawViewerRegions()
   if(desktop)checkpoint()
-  toast(existing?'局部批注已保存':'已加入图片局部批注 · 共 '+doc.notes.length+' 条')
+  toast(existing?'局部批注已保存':'已加入图片局部批注 · 共 '+ordered().length+' 条')
  }
  input.onkeydown=e=>{
   if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing&&e.keyCode!==229){e.preventDefault();e.stopPropagation();$('#regionSave')?.click()}

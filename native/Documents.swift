@@ -66,6 +66,7 @@ final class Documents {
             let restored=try ChatFiles(folder:lib.folder.appendingPathComponent("Files",isDirectory:true)).unpack(record)
             content=try lib.unpack(restored)
         }
+        if let bytes,url?.pathExtension.lowercased() != "json"{try resumeReview(nextID,disk:bytes)}
         let (saved,migrated)=readState(id:nextID,legacy:url != nil && url?.pathExtension.lowercased() != "json" ? nextID:nil,disk:content)
         path=url;base=bytes;id=nextID;key=UUID().uuidString
         sessionIdentity=nil
@@ -105,20 +106,77 @@ final class Documents {
         guard let data=try? JSONSerialization.data(withJSONObject:state) else{return ("",false)}
         return (String(decoding:data,as:UTF8.self),migrated)
     }
-    func checkpoint(_ state:String,token:String) throws {
+    private func reviewData(_ state:String,token:String,disk:Data?,committing:Bool=false,selection:ReviewSelection?=nil) throws ->Data {
         guard token==key else {throw MarginError.message("文档已切换，未修改之前的草稿。")}
+        guard !fm.fileExists(atPath:stageURL(id).path) else{throw MarginError.message("有一笔审阅记录尚未写完，请重新打开文稿。")}
         guard state.utf8.count<=32*1024*1024,
               var object=try JSONSerialization.jsonObject(with:Data(state.utf8)) as? Object else {throw MarginError.message("草稿过大或格式有误，请导出副本。")}
         if let sessionIdentity{object["sessionIdentity"]=sessionIdentity}
-        if writable,let base{
+        object.removeValue(forKey:"_priorReview")
+        if writable,let base=disk{
             object["diskHash"]=hash(base)
+            if committing {
+                guard let doc=object["doc"] as? Object,let raw=doc["raw"] as? String,fileBytes(raw)==base else{
+                    throw MarginError.message("审阅记录与本轮正文不匹配，未写入。")
+                }
+                try selection?.verifyDecisions(in:doc)
+                object["_priorReview"]=try reviewDigest(id)
+            }
             // Only dirty drafts require an additional copy of their merge base.
             if let raw=(object["doc"] as? Object)?["raw"] as? String,fileBytes(raw) != base {
                 object["diskBase"]=Self.decoded(base)
             }
         }
         try fm.createDirectory(at:root,withIntermediateDirectories:true,attributes:[.posixPermissions:0o700])
-        try JSONSerialization.data(withJSONObject:object).write(to:draftURL(id),options:.atomic)
+        return try JSONSerialization.data(withJSONObject:object,options:.withoutEscapingSlashes)
+    }
+    func checkpoint(_ state:String,token:String) throws {
+        try reviewData(state,token:token,disk:base).write(to:draftURL(id),options:.atomic)
+    }
+    // Stage the complete next review (including undo) before changing Markdown.
+    // A crash between the two renames is resolved by matching both disk bytes
+    // and the previous review. Never replay over a later local checkpoint.
+    private func stageURL(_ id:String)->URL {root.appendingPathComponent("."+id+".review-stage")}
+    private func reviewDigest(_ id:String)throws->String {
+        let file=draftURL(id)
+        return fm.fileExists(atPath:file.path) ? hash(try Data(contentsOf:file)) : ""
+    }
+    private func publishReview(_ id:String)throws{
+        guard Darwin.rename(stageURL(id).path,draftURL(id).path)==0 else{
+            throw MarginError.message("审阅记录已暂存，请重新打开文稿完成写入。")
+        }
+    }
+    private func resumeReview(_ id:String,disk:Data)throws{
+        let pending=stageURL(id)
+        guard fm.fileExists(atPath:pending.path) else{return}
+        let data=try Data(contentsOf:pending)
+        if let obj=try JSONSerialization.jsonObject(with:data) as? Object,
+           obj["diskHash"] as? String==hash(disk),
+           obj["_priorReview"] as? String == (try reviewDigest(id)),
+           let raw=(obj["doc"] as? Object)?["raw"] as? String,
+           let text=Self.decoded(disk),text.utf8.elementsEqual(raw.utf8) {
+            try publishReview(id)
+        } else {
+            let dir=root.deletingLastPathComponent().appendingPathComponent("Backups",isDirectory:true)
+            try fm.createDirectory(at:dir,withIntermediateDirectories:true,attributes:[.posixPermissions:0o700])
+            try fm.moveItem(at:pending,to:dir.appendingPathComponent("uncommitted-"+UUID().uuidString+".json"))
+        }
+    }
+    func stageReview(_ raw:String,state:String,token:String,selection:ReviewSelection?=nil)throws {
+        guard writable,try diskBytes()==base else{throw MarginError.message("文件已更新，未覆盖本地修改和批注。")}
+        let data=try reviewData(state,token:token,disk:fileBytes(raw),committing:true,selection:selection)
+        try data.write(to:stageURL(id),options:.atomic)
+    }
+    func commitReview(_ raw:String,state:String,token:String,selection:ReviewSelection?=nil)throws {
+        try stageReview(raw,state:state,token:token,selection:selection)
+        do{
+            // An image-only update or a review decision must not rewrite the manuscript.
+            if fileBytes(raw) != base {try replace(raw,token:token,backup:true)}
+        }catch{
+            try? fm.removeItem(at:stageURL(id))
+            throw error
+        }
+        try publishReview(id)
     }
     func autosave(_ raw:String,state:String,revision:Int,token:String) throws {
         guard token==key,writable else{throw MarginError.message("当前文件不可写。")}
@@ -256,13 +314,16 @@ final class Documents {
         else{throw MarginError.message("原文件已移动或暂不可读，本地草稿仍会保留。")}
         return bytes
     }
-    func verifyReviewSaved()throws{
+    func verifyReviewSaved(batchID:String?=nil)throws{
         let disk=try diskBytes()
         guard disk==base,let bytes=try? Data(contentsOf:draftURL(id)),
               let state=try? JSONSerialization.jsonObject(with:bytes) as? Object,
               let doc=state["doc"] as? Object,let raw=doc["raw"] as? String,
               fileBytes(raw)==disk,state["diskHash"] as? String==hash(disk) else{
             throw MarginError.message("正文和审阅记录还未同步，已保留工作稿。")
+        }
+        if let batchID,(doc["batches"] as? [Object])?.contains(where:{$0["id"] as? String==batchID}) != true {
+            throw MarginError.message("本轮批注结果还未保存，工作稿已保留。")
         }
     }
     func external() -> Object {

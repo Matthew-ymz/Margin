@@ -10,13 +10,15 @@
 
 <p>
   <img src="https://img.shields.io/badge/macOS-14%2B%20Apple%20Silicon-000000?style=flat-square&logo=apple&logoColor=white" alt="macOS 14+ Apple Silicon">
-  <img src="https://img.shields.io/badge/Version-0.15.0-213859?style=flat-square" alt="Version 0.15.0">
+  <img src="https://img.shields.io/badge/Version-1.0.0-213859?style=flat-square" alt="Version 1.0.0">
   <img src="https://img.shields.io/badge/Powered%20by-Orca-0A66C2?style=flat-square" alt="Powered by Orca">
   <img src="https://img.shields.io/badge/AI%20Agents-Antigravity%20%7C%20Codex%20%7C%20CodeBuddy-5B5FC7?style=flat-square" alt="Supported AI Agents">
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-PolyForm%20Strict%201.0.0-D97706?style=flat-square" alt="PolyForm Strict License 1.0.0"></a>
 </p>
 
 <p>
+  <a href="https://matthew-ymz.github.io/margin-download/">下载页</a> ·
+  <a href="https://github.com/Matthew-ymz/Margin/releases/latest">版本发布</a> ·
   <a href="#使用前提">使用前提</a> ·
   <a href="#核心特性">核心特性</a> ·
   <a href="#常用快捷键">快捷键</a> ·
@@ -113,7 +115,7 @@
 - 设置随当前文档会话保存，不修改系统或供应商默认值；切换模型/档位后的首次发送会在同一项目中新建对应会话，切回原配置可继续原会话。
 
 ### 📝 阅读、批注与差异审阅
-- 支持折叠 YAML Frontmatter、脚注双向跳转、常用 Callout 提示框，以及 `$...$`、`$$...$$`、`\(...\)`、`\[...\]`、`equation`、`align` 等数学环境。
+- 支持折叠 YAML Frontmatter、默认折叠“附录 / Appendix / Appendices”章节（可在 `Aa` 切换）、单击直接打开网页与 DOI 链接、脚注双向跳转、常用 Callout 提示框，以及 `$...$`、`$$...$$`、`\(...\)`、`\[...\]`、`equation`、`align` 等数学环境。
 - 连续编辑源码停顿约 0.23 秒自动写回，持续输入约每秒保存；切换窗口、提交批注或退出前自动完成落盘。
 - 批注默认全选，取消勾选会记住到下一轮。“统一处理”直接写回当前文稿并以绿标标示新改动，可在“改动”页定位、逐条确认或单独撤回。针对标题批注与跨段补写提供整节与容错回执匹配，并在队列与批注卡片上提供一键 **`✓` 已解决** 按钮。绿标仅存本机，不污染原始 Markdown。
 

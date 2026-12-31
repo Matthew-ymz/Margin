@@ -1,7 +1,7 @@
 // Serialize disk and review writes; the latest edit always goes last.
 function resetWrites(){
  clearTimeout(mac.timer);clearTimeout(mac.deadline)
- mac.saveQueue=Promise.resolve(true);mac.needsSave=false;mac.composing=false;mac.deadline=0
+ mac.saveQueue=Promise.resolve(true);mac.needsSave=false;mac.composing=false;mac.deadline=0;mac.publishing=false
 }
 function schedule(){
  if(mac.loading||!mac.key)return
@@ -20,10 +20,10 @@ sourceBox.addEventListener('compositionstart',()=>mac.composing=true)
 sourceBox.addEventListener('compositionend',()=>{mac.composing=false;sourceEdited()})
 function checkpoint(){
  clearTimeout(mac.timer);clearTimeout(mac.deadline);mac.deadline=0
- if(!mac.key||!doc||mac.loading||mac.composing)return Promise.resolve(true)
+ if(!mac.key||!doc||mac.loading||mac.composing||mac.publishing)return Promise.resolve(true)
  const key=mac.key
  async function write(){
-  if(mac.key!==key||mac.loading||mac.composing)return true
+  if(mac.key!==key||mac.loading||mac.composing||mac.publishing)return true
   const text=doc.raw,revision=doc.rev,state=serialize()
   const saving=mac.writable&&!mac.remote&&mac.needsSave&&text!==mac.raw
   try{

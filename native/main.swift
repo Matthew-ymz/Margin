@@ -220,7 +220,14 @@ final class WindowController:NSObject, WKNavigationDelegate,WKScriptMessageHandl
                 }
                 if let toc=b["outline"] as? Bool{prefs.set(toc,forKey:"readingOutline")}
                 if let terms=b["terms"] as? Bool{prefs.set(terms,forKey:"showTerms")}
+                if let collapse=b["collapseAppendices"] as? Bool {
+                    prefs.set(collapse,forKey:"collapseAppendices")
+                    for tab in owner?.windows ?? [] where tab !== self && tab.ready {
+                        tab.js("applyAppendixDefault(collapse)",["collapse":collapse])
+                    }
+                }
                 reply(["terms":prefs.object(forKey:"showTerms") as? Bool ?? true,"theme":prefs.string(forKey:"readingTheme") ?? "system",
+                       "collapseAppendices":prefs.object(forKey:"collapseAppendices") as? Bool ?? true,
                        "outline":prefs.bool(forKey:"readingOutline")],nil)
             case "skills":
                 guard key==store.key else{throw MarginError.message("文稿已切换。")}
@@ -308,12 +315,21 @@ final class WindowController:NSObject, WKNavigationDelegate,WKScriptMessageHandl
             case "recoveryList","recoveryReveal","recoveryRead","recoveryDone":
                 guard key==store.key,let path=store.path else{throw MarginError.message("文档已切换。")}
                 let root=store.root.deletingLastPathComponent()
-                if op=="recoveryList"{reply(PendingRevision.list(path,root).map{$0.info},nil);return}
+                if op=="recoveryList" {
+                    let outstanding=PendingRevision.list(path,root).filter { item in
+                        // The process may have exited after publishing the review,
+                        // but before acknowledging the original request.
+                        guard jobs.isEmpty,let batch=item.selection.batchID,item.resultHash != nil else{return true}
+                        do{try store.verifyReviewSaved(batchID:batch);try item.acknowledge(root);return false}
+                        catch{return true}
+                    }
+                    reply(outstanding.map{$0.info},nil);return
+                }
                 let item=try PendingRevision.find(content,file:path,root:root)
                 if op=="recoveryReveal"{NSWorkspace.shared.activateFileViewerSelecting([item.url]);reply(true,nil);return}
                 guard !jobs.values.contains(where:{$0.batch}) else{throw MarginError.message("请等待当前批注任务结束。")}
                 if op=="recoveryDone"{
-                    try store.verifyReviewSaved()
+                    try store.verifyReviewSaved(batchID:item.selection.batchID)
                     try item.acknowledge(root)
                     reply(true,nil);return
                 }
@@ -446,6 +462,7 @@ final class WindowController:NSObject, WKNavigationDelegate,WKScriptMessageHandl
             case "imageHash":
                 guard store.key==key,let paths=b["paths"] as? [String] else{reply([:],nil);return}
                 if b["backup"] as? Bool==true {store.backupImages(paths)}
+                if let backups=b["backupPaths"] as? [String] {store.backupImages(backups)}
                 reply(store.imageHashes(paths),nil)
             case "regionRef":
                 guard store.key==key else{reply("",nil);return}
@@ -456,11 +473,23 @@ final class WindowController:NSObject, WKNavigationDelegate,WKScriptMessageHandl
                 reply(true,nil)
             case "save","commit":
                 guard !jobs.values.contains(where:{$0.batch}) else {throw MarginError.message("正在处理批注，请稍后再写入改文。")}
+                var submitted:ReviewSelection?
                 if op=="commit",let id=b["recovery"] as? String,!id.isEmpty,let file=store.path {
                     let root=store.root.deletingLastPathComponent()
-                    try PendingRevision.find(id,file:file,root:root).verifyResult()
+                    let item=try PendingRevision.find(id,file:file,root:root)
+                    try item.verifyResult()
+                    submitted=item.selection
                 }
-                try store.replace(content,token:key,backup:op=="commit")
+                if op=="commit",let state=b["state"] as? String {
+                    if let expected=b["hashes"] as? [String:String],!expected.isEmpty,
+                       store.imageHashes(Array(expected.keys)) != expected{
+                        throw MarginError.message("核对后图片又有变化，已暂停写回。")
+                    }
+                    try store.commitReview(content,state:state,token:key,selection:submitted)
+                }else{
+                    guard submitted?.batchID==nil else{throw MarginError.message("本轮批注结果缺失，未写入。")}
+                    try store.replace(content,token:key,backup:op=="commit")
+                }
                 reply(true,nil)
             case "pdf":
                 reply(true,nil)
@@ -499,9 +528,12 @@ final class WindowController:NSObject, WKNavigationDelegate,WKScriptMessageHandl
                 let skills=b["skills"] as? [String] ?? []
                 guard !batch || files.isEmpty else{throw MarginError.message("聊天文件不能作为批注发送。")}
                 let editChat = !batch && store.writable && store.path.map(NoteLink.isNote)==true && b["editChat"] as? Bool==true
+                let workspace=b["workspace"] as? String ?? ""
                 let selection=(batch || editChat) ? ReviewSelection(version:b["version"] as? String ?? "",targets:b["targets"] as? [Int] ?? [],
-                    instructions:b["question"] as? String ?? "",hashes:b["beforeHashes"] as? [String:String] ?? [:],chat:editChat):nil
-                let job=AssistantJob(sessionIdentity:store.sessionIdentity)
+                    instructions:b["question"] as? String ?? "",hashes:b["beforeHashes"] as? [String:String] ?? [:],chat:editChat,
+                    batchID:batch && !workspace.isEmpty ? nonce:nil,manual:b["manual"] as? [Int]):nil
+                let termQuery=b["termQuery"] as? Bool==true && !batch && selection==nil && refs.isEmpty && chat.isEmpty && files.isEmpty && skills.isEmpty
+                let job=AssistantJob(sessionIdentity:store.sessionIdentity,termQuery:termQuery,inlineTerm:b["inlineTerm"] as? Bool==true)
                 jobs[nonce]=(thread,batch,job)
                 job.progress = { [weak self] label in
                     DispatchQueue.main.async { [weak self] in
@@ -511,12 +543,8 @@ final class WindowController:NSObject, WKNavigationDelegate,WKScriptMessageHandl
                 let path=store.path, links=store.root.deletingLastPathComponent().appendingPathComponent("Sessions")
                 let agent=b["agent"] as? String ?? "antigravity"
                 let effort=b["effort"] as? String ?? ""
-                let workspace=b["workspace"] as? String ?? ""
                 DispatchQueue.global(qos:.userInitiated).async {
                     let result=Result { ()throws->Object in
-                        guard (refs.isEmpty && chat.isEmpty) || !workspace.isEmpty || agent=="codex" else{
-                            throw MarginError.message("请用 Orca 项目或独立 Codex 发送图片。")
-                        }
                         let images=try CommentReferences(refs,library:photos,beside:workspace.isEmpty ? nil:path,chat:chat)
                         defer{images.clear()}
                         let material=try FileReferences(files,library:documents,beside:workspace.isEmpty ? nil:path,inline:workspace.isEmpty && agent != "codex")

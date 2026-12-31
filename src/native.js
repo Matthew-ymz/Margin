@@ -58,9 +58,9 @@ function nativeReceive(info){
  mac.recoveries=[];mac.recovering=false;$('#recoveryBar').hidden=true
  if(!info.sample){lookupProject();refreshRecoveries()}
 }
-function serialize(){
+function serialize(overrides={}){
  return JSON.stringify({doc,ref,draft,draftImages,draftFiles,draftSkills,termBook,termTab,externalBase:mac.remote?.base??undefined,unknownBase:mac.remote?.base===null,model:mac.model,scroll:paper.scrollTop,readPos:sourceMode?null:readPosition(),editPos:sourceMode?editPosition():null,chosen:[...chosen],tab,
-                        who,thread:mac.thread,topic:mac.topic,error:mac.error,threads:mac.threads,binding:mac.binding,linked:mac.linked,choices:mac.choices,isolated:mac.isolated,sourceMode,unread:mac.unread,reports:mac.reports,undo:lastAuto()})
+                        who,thread:mac.thread,topic:mac.topic,error:mac.error,threads:mac.threads,binding:mac.binding,linked:mac.linked,choices:mac.choices,isolated:mac.isolated,sourceMode,unread:mac.unread,reports:mac.reports,undo:lastAuto(),...overrides})
 }
 function nativeStatus(failed=false){
  const s=$('#status')
@@ -194,9 +194,9 @@ function nativePanel(){
  $('#undo').disabled=!!mac.batch
  if($('#batch')){
   $('#batch').onclick=batchButton
-  $('#batch').disabled=batchBusy()||!doc.notes.length
+  $('#batch').disabled=batchBusy()||!ordered().length
   $('#batch').title=mac.writable?'统一处理后自动写入原文件，可撤销':'直接更新当前稿件，可撤销'
-  $('#batch').innerHTML=(n?'统一处理 '+doc.notes.filter(t=>!t.detached).length+' 条批注':doc.notes.some(ready)?'应用已有改文':'重新定位批注')+' '+icon('arrow')
+  $('#batch').innerHTML=(n?'统一处理 '+ordered().filter(t=>!t.detached).length+' 条批注':doc.notes.some(ready)?'应用已有改文':'重新定位批注')+' '+icon('arrow')
  }
  if(tab==='talk'){
   {
@@ -239,13 +239,13 @@ function nativePanel(){
    }
   }
   if($('#more'))$('#more').onclick=batchButton
-  if(!doc.notes.length){
+  if(!ordered().length){
    row.remove()
    const first=$('.subhead')
    if(first)first.remove()
   }
  }
- sessionControls();selectionControls();reviewControls()
+ sessionControls();selectionControls();reviewControls();outcomeControls()
  if($('#more'))$('#more').disabled=batchBusy()
  if(mac.batch){
   for(const b of $$('#manual,#apply,#undoB'))b.disabled=true
@@ -282,7 +282,12 @@ $('#offline').onclick=()=>activateThread()
 detect().catch(()=>toast('无法检查 agy。'))
 
 
-bridge('reading').then(p=>{useTheme(p.theme);if(p.terms===false){termsEnabled=false;if(doc)renderSource()}if(p.outline)toggleTOC(true,false)}).catch(()=>{})
+bridge('reading').then(p=>{
+ useTheme(p.theme)
+ if(p.collapseAppendices===false)applyAppendixDefault(false)
+ if(p.terms===false){termsEnabled=false;if(doc)renderSource()}
+ if(p.outline)toggleTOC(true,false)
+}).catch(()=>{})
 
 new ResizeObserver(reportChatBox).observe(bottom)
 window.addEventListener('resize',reportChatBox)

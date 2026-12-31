@@ -20,7 +20,7 @@ function attachOrEdit(target,replace=false){
   old.region.path=path
  }
  old.start=target.start;old.quote=target.quote;old.after=null;old.source=''
- delete old.detached;delete old.why;chosen.delete(old.id);clearMove()
+ delete old.detached;delete old.why;delete old.outcome;chosen.delete(old.id);clearMove()
  focusId=old.id;refreshNotes();renderPanel();toast('已重新定位批注 '+old.id)
 }
 const sourceBox=$('#sourceText'),sourceArea=$('#sourceArea')
@@ -101,10 +101,10 @@ function changeView(next){
   sourcePosition()
  }else{
   fitMath()
-  alignReader(target)
+  alignReader(target,true)
   markers()
  }
- refreshSearch();trackChapter()
+ refreshSearch();syncAppendixTOC();trackChapter()
  if(desktop)schedule()
 }
 function sourceNote(){

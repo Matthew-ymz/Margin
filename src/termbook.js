@@ -11,7 +11,7 @@ function termVersion(raw){
 function locateTerm(record){
  for(const query of [record.anchor,record.label,...record.symbols]){
   if(!query)continue
-  const offset=doc.raw.indexOf(query)
+  const offset=Number.isInteger(record.start)&&record.start>=0&&doc.raw.startsWith(query,record.start)?record.start:doc.raw.indexOf(query)
   if(offset<0)continue
   const block=mappedBlocks.find(b=>b.lo<=offset&&b.hi>offset)||blocks.find(b=>b.a<=offset&&b.b>offset)
   if(block)return block.el
@@ -23,7 +23,11 @@ function loadTermBook(){
  for(const [list,kind,weight] of [[current?termBook.ai:[],'AI 提取',2],[termBook.manual,'已收录',6]]){
   for(const record of list){
    const where=locateTerm(record)
-   defineTerm(record.label,record.explanation,kind,weight,where,record.symbols)
+   const entry=defineTerm(record.label,record.explanation,kind,weight,where,record.symbols)
+   if(entry&&weight===6){
+    entry.anchor=typeof record.anchor==='string'?record.anchor:''
+    if(Number.isInteger(record.start)&&record.start>=0&&record.anchor&&doc.raw.startsWith(record.anchor,record.start))entry.start=record.start
+   }
   }
  }
 }
@@ -45,12 +49,19 @@ function storeTerm(entry,meaning=entry.explanation){
  const where=offset==null?'':doc.raw.slice(offset,offset+80)
  const symbol=entry.id.startsWith('math:')
  const record={label:symbol?'':entry.label,symbols:symbol?entry.symbols:[],explanation:meaning.trim(),anchor:entry.anchor||where}
+ const start=entry.queryStart??entry.start
+ const anchor=entry.queryText||entry.anchor
+ if(Number.isInteger(start)&&start>=0&&anchor&&doc.raw.startsWith(anchor,start)){
+  record.start=start;record.anchor=anchor
+ }
  if(meaning.length>12000)return toast('释义太长，请精简后再收录。')
  const id=entry.id
  termBook.manual=termBook.manual.filter(r=>r.label!==record.label||r.symbols.join()!==record.symbols.join())
  termBook.manual.unshift(record)
  termBook.ignored=termBook.ignored.filter(k=>k!==id)
  updateTermBook()
+ if(!termsEnabled)return toast('已收录。可在 Aa 中开启术语注解。')
+ if(!symbol&&!article.querySelector('.termWord[data-term="'+CSS.escape(id)+'"]'))return toast('已收录。当前没有可标注的匹配，请在「术语与符号」里查看。')
  toast('已收录到本文的术语与符号')
 }
 function termLabel(entry,compact=false){
@@ -60,16 +71,17 @@ function termLabel(entry,compact=false){
  return esc(entry.label)
 }
 function jumpTerm(entry){
- const el=entry.where
+ const saved=entry.start!=null&&[...article.querySelectorAll('.savedTerm')].find(w=>w.firstChild?._source===entry.start&&w.textContent===entry.anchor)
+ const el=saved||entry.where
  if(!el?.isConnected)return toast('原文位置已变化。')
  clearTip();readingLock=null
- const pos=el._bounds?.[0]??el.querySelector('[data-src]')?._bounds?.[0]
+ const pos=entry.start??el._bounds?.[0]??el.querySelector('[data-src]')?._bounds?.[0]
  if(sourceMode&&pos!=null){
   alignEditor({offset:pos,y:sourceBox.getBoundingClientRect().top+48});sourcePosition()
   return
  }
  if(sourceMode)changeView(false)
- openGlossaryAt(el)
+ revealTarget(el)
  el.scrollIntoView({block:'center',inline:'nearest'})
  el.animate?.([{backgroundColor:'var(--select)'},{backgroundColor:'transparent'}],{duration:1800})
 }

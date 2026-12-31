@@ -3,9 +3,11 @@ const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'
 const clip=(s,n=50)=>s.length>n?s.slice(0,n)+'…':s
 let doc, historyStack=[], tab='talk', who=0, focusId=0, chosen=new Set(), selection=null, draft='', ref='', size=18, savedState=''
 const article=$('#article'), paper=$('#paper'), panel=$('#panel'), bottom=$('#bottom'), dialog=$('#dialog'), pop=$('#pop'), tools=$('#tools')
-const ordered=(base=doc)=>[...base.notes].sort((a,b)=>a.start-b.start)
+const needsCheck=n=>desktop&&n?.outcome?.status==='check'
+const ordered=(base=doc)=>base.notes.filter(n=>!needsCheck(n)).sort((a,b)=>a.start-b.start)
+const checks=(base=doc)=>base.notes.filter(needsCheck).sort((a,b)=>a.start-b.start)
 const noteBy=id=>doc.notes.find(n=>n.id===+id)
-const ready=n=>!n.detached&&typeof n.after==='string'&&n.after!==n.quote
+const ready=n=>!needsCheck(n)&&!n.detached&&typeof n.after==='string'&&n.after!==n.quote
 function startDocument(name,raw,sample=false){
  const notes=sample?seeds.map(([quote,body,after],i)=>({id:i+1,start:raw.indexOf(quote),quote,body,after,source:'示例建议'})):[]
  return {format:'margin/1',name,raw,sample,notes,rev:1,next:notes.length+1,
@@ -28,11 +30,13 @@ function validate(d){
  if(!d||d.format!=='margin/1'||!str(d.raw)||!str(d.name)||typeof d.sample!=='boolean'||!int(d.rev)||d.rev<1||!int(d.next)||d.next<1||
   !array(d.notes)||!array(d.pins)||!d.pins.every(str)||!array(d.chat)||!d.chat.every(validMessage)||
   !array(d.log)||!d.log.every(l=>l&&str(l.before)&&str(l.after)&&int(l.rev)))return false
+ if(d.batches!=null&&(!array(d.batches)||!d.batches.every(b=>b&&str(b.id)&&int(b.rev)&&str(b.source)&&array(b.items)&&
+  b.items.every(i=>i&&int(i.id)&&str(i.body)&&str(i.detail)&&['open','check','done'].includes(i.status)))))return false
  let end=0,ids=new Set()
  for(const n of [...d.notes].sort((a,b)=>a.start-b.start)){
   if(!n||!int(n.id)||n.id<1||n.id>=d.next||ids.has(n.id)||!int(n.start)||n.start<0||!str(n.quote)||!n.quote||!str(n.body)||
    (!n.detached&&!d.raw.startsWith(n.quote,n.start))||(n.after!=null&&!str(n.after))||(n.source!=null&&!str(n.source))||!validRegion(n.region))return false
-  if(!validPictures(n.attachments))return false
+  if(!validPictures(n.attachments)||n.outcome!=null&&(!str(n.outcome.batch)||!str(n.outcome.detail)||!['open','check'].includes(n.outcome.status)))return false
   ids.add(n.id);end=n.start+n.quote.length
  }
  return true
@@ -115,10 +119,12 @@ md.block.ruler.before('fence','equation',(s,b,end,silent)=>{
 md.renderer.rules.equation=(ts,i)=>`<div class="formula display">${math(ts[i].content,true)}</div>`
 // Work from source lines. Keep Markdown punctuation out of literal text replacements.
 function renderSource(){
+ const previous=appendixState()
  const atoms=prepareArticle()
  paintNotes(atoms)
  if(desktop)paintUnread(atoms)
  annotateTerms()
+ foldAppendices(previous)
  updateReadingTools()
  queueMath()
  markers()
@@ -167,9 +173,10 @@ function jump(id){
  if(sourceMode)changeView(false)
  if(noteBy(id)?.detached)return toast('原文已变化。请编辑批注后重新选段，或删除此条。')
  focusId=+id;highlight()
+ if(needsCheck(noteBy(id)))return alignReader({offset:noteBy(id).start,y:tfocus()},true)
  const m=$(`mark[data-id="${focusId}"]`)
  if(m){
-  openGlossaryAt(m)
+  revealTarget(m)
   const r=m.getBoundingClientRect(),q=paper.getBoundingClientRect()
   if(r.top<q.top+35||r.bottom>q.bottom-30)paper.scrollTop+=r.top-q.top-q.height*.3
  }else toast('这段原文无法在阅读视图里准确定位。')
@@ -189,7 +196,7 @@ function seeSelection(){
  const raw=r.toString().trim()
  const hit=captureSelection(r)
  const start=hit?.start??-1,quote=hit?.quote??raw,valid=!!hit
- const intersects=valid&&doc.notes.find(n=>!n.detached&&n.start===start&&n.quote===quote)
+ const intersects=valid&&ordered().find(n=>!n.detached&&n.start===start&&n.quote===quote)
  selection={start,quote,valid,intersects,box:r.getBoundingClientRect()}
  $('#lookupWord').hidden=quote.length>120||/[\r\n]/.test(quote)
  for(const x of [$('#mark'),$('#replace')]){
@@ -214,6 +221,7 @@ function setDocument(value,saved,restore=false){
  closeSearch();clearMove()
  editingSource=false;beforeEdit=null
  if(sourceMode)changeView(false)
+ article.replaceChildren()
  doc=value;tab='talk';historyStack=[];draft='';draftImages=[];draftFiles=[];draftSkills=[];ref='';focusId=0;chosen.clear()
  const restored=restore&&saved&&value===saved.doc
  if(restored){

@@ -1,4 +1,4 @@
-// Run with --fixture, tests/TestAssistant.swift and a scratch directory. No model calls.
+// Compatibility tests for pre-0.17 recovery tickets. See outcomes.js for new batches.
 nativeReceive(sample)
 while(mac.lookup)await new Promise(r=>setTimeout(r,25))
 const check=(value,msg)=>{if(!value)throw Error(msg)}
@@ -72,6 +72,74 @@ await checkMove('[批注 #11](missing.png)','10,11')
 await checkMove('[批注 #10](vector.svg)','10,11')
 await checkMove('[批注 #11](vector.svg) [批注 #11](other.png)','10,11')
 await checkMove('`[批注 #11](vector.svg)`','10,11')
+// A figure may be the starting point for a request, not what must be replaced.
+// Retain 1a, add a new result as 1b, and replace an unrelated figure in the same batch.
+const supplement=startDocument('extra.md',['## 结果',one,'**图 1** 一步预测。','中间段落。',six].join('\n\n'))
+const extraBody='补充一下多步预测结果'
+supplement.notes=[{id:1,quote:one,body:extraBody},{id:2,quote:six,body:'重绘图 6'}]
+ .map(n=>({...n,start:supplement.raw.indexOf(n.quote)}))
+supplement.next=3
+const additional='![另一组结果](vector.svg)'
+const supplemented=supplement.raw.replace('图 1**','图 1a**').replace('中间段落。',additional+'\n\n**图 1b** 连续预测。\n\n中间段落。').replace(six,last)
+const addedLink='- [批注 #1](vector.svg) 补充多步预测轨迹。'
+const extraReport=addedLink+'\n- [批注 #2](shuffle_2x4.png) 更新图 6。'
+async function checkExtra(report,expect,raw=supplemented,change={},ids=[1,2]){
+ const base=structuredClone(supplement)
+ Object.assign(base.notes[0],change)
+ doc=structuredClone(base)
+ const req=request(base,ids)
+ req.directory='/work/docs';req.projectRoot='/work'
+ const result=await fileChanges(raw,req,req.target,new Set(),report)
+ const merged=mergeReply(req,result)
+ for(const state of [result.next,merged.next]){
+  check(validate(state)&&state.raw===raw,'supplement altered contents')
+  check(pending(state)===expect,'supplement '+JSON.stringify([report,change,ids,raw.length])+' expected '+expect+' got '+pending(state))
+ }
+ if(!expect){
+  const pic=imageEntries(raw).find(p=>p.path==='vector.svg')
+  let delta=0
+  check(merged.edits.some(e=>{
+   const a=e.a+delta
+   delta+=e.value.length-e.old.length
+   return a<pic.b&&a+e.value.length>pic.a&&e.body.includes(base.notes[0].body)
+  }),'supplement credited to the wrong edit')
+ }
+}
+await checkExtra(extraReport,'')
+await checkExtra(extraReport,'',supplement.raw.replace(six,additional+'\n\n'+last))
+await checkExtra('补图 [批注 #1](vector.svg)','',undefined,{body:'预测窗口再长一点会怎样？'})
+await checkExtra('**补图** [批注 #1](vector.svg)','',undefined,{body:'长期预测呢？'})
+await checkExtra('补图 [批注 #1](vector.svg)','',undefined,{body:'不要替换原图，另加一张长期预测图'})
+await checkExtra(addedLink,'',undefined,{body:'在图下方补一张长期预测图'})
+await checkExtra('换图 [批注 #1](vector.svg)','1')
+await checkExtra('补图 [批注 #1](vector.svg)','1',supplement.raw.replace(one,additional).replace(six,last))
+await checkExtra('换图 [批注 #1](vector.svg)','',supplement.raw.replace(one,additional).replace(six,last))
+await checkExtra('补图 [批注 #1](vector.svg)\n换图 [批注 #1](vector.svg)','1')
+await checkExtra('原图未改，补图 [批注 #1](vector.svg)','')
+await checkExtra('[批注 #1](docs/vector.svg)','',undefined,{body:'另加一张对照图'})
+await checkExtra('[批注 #1](/work/docs/vector.svg)','',supplemented,{body:'增加验证集结果'})
+await checkExtra('五条批注均已处理。','1')
+await checkExtra('已完成','1',supplemented.replace(one,'![图 1a](brain.png)'))
+await checkExtra(addedLink.replace('#1','#10'),'1')
+await checkExtra(addedLink.replace('vector.svg','brain.png'),'1')
+await checkExtra(addedLink.replace('vector.svg','missing.png'),'1')
+await checkExtra(addedLink+'\n[批注 #1](shuffle_2x4.png)','1')
+await checkExtra(addedLink,'1',additional+'\n\n'+supplemented)
+await checkExtra(addedLink,'1',undefined,{},[2])
+await checkExtra(addedLink+'\n批注 #1 未完成。','1')
+await checkExtra('[批注 #1](vector.svg) 暂未完成。','1')
+await checkExtra('未完成：[批注 #1](vector.svg)','1')
+await checkExtra('补图 [批注 #1](vector.svg)','1',undefined,{body:'修改原图的横轴说明'})
+await checkExtra('补图 [批注 #1](vector.svg)','1',undefined,{body:'在原图中补充多步预测曲线'})
+await checkExtra('补图 [批注 #1](vector.svg)','1',undefined,{body:'只补充图注，不画新图'})
+await checkExtra('补图 [批注 #1](vector.svg)','1',undefined,{body:'不用补图，只要一句解释。'})
+await checkExtra(addedLink,'1',undefined,{body:'重新绘制原图，替换掉曲线'})
+await checkExtra(addedLink,'1',undefined,{body:'在原图中补充多步预测曲线'})
+await checkExtra(addedLink,'1',undefined,{body:'在图注补充多步预测结果'})
+await checkExtra(addedLink,'1',undefined,{region:{path:'brain.png',x:.1,y:.2,w:.4,h:.3}})
+await checkExtra(extraReport.replace('vector.svg','shuffle_2x4.png'),'1')
+await checkExtra('[批注 #1](shuffle_2x4.png)','1')
+await checkExtra(addedLink,'1',supplement.raw.replace(six,last))
 // A five-note batch inserts paragraphs where an image used to be, moves its
 // replacement, and explains a second figure without changing that figure.
 check(mac.directory===sample.directory&&mac.directory?.startsWith('/'),'native document directory')
@@ -209,6 +277,7 @@ inPlace.raw=inPlace.raw.replace(six,last)
 inPlace.notes[0].quote=last
 doc=structuredClone(inPlace)
 const req=request(inPlace)
+req.legacy=true
 req.beforeHashes={}
 await applyReply(req,{revised:inPlace.raw})
 check(pending(doc)==='10,11','missing baseline treated as file change')
@@ -217,7 +286,11 @@ check(!!req.beforeHashes['shuffle_2x4.png'],'native hash unavailable')
 await applyReply(req,{revised:inPlace.raw})
 check(pending(doc)==='10,11','unchanged file dismissed')
 req.beforeHashes['shuffle_2x4.png']='old-hash'
+await applyReply(req,{revised:inPlace.raw,text:'补图 [批注 #10](vector.svg)'})
+check(pending(doc)==='10,11','a changed image does not verify a missing companion')
+await applyReply(req,{revised:inPlace.raw,text:'[批注 #10](shuffle_2x4.png) 未完成。'})
+check(pending(doc)==='10,11','negative receipt ignored for image-only changes')
 await applyReply(req,{revised:inPlace.raw})
 check(pending(doc)==='11'&&doc.raw===inPlace.raw,'whole-image in-place change')
 nativeReceive(sample)
-return 'Image batches passed: full & partial, cropped diff, region, unrelated, unselected, duplicates, CRLF, insertion, missing file, five-note mixed revisions, path aliases, caption evidence, anchor protection, in-place updates'
+return 'Image batches passed: full & partial, cropped diff, region, unrelated, unselected, duplicates, CRLF, insertion, missing file, original plus companion figure, conflicting and incomplete reports, five-note mixed revisions, path aliases, caption evidence, anchor protection, in-place updates'

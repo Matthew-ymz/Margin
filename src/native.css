@@ -112,3 +112,19 @@ dialog.imageZoom{width:fit-content;max-width:96vw;max-height:96vh}
 .resolveMini svg{width:14px;height:14px}
 .pickRow:hover .resolveMini,.resolveMini:focus-visible{opacity:1}
 .resolveMini:hover{color:var(--good)}
+
+.checkNotice,.batchRecord{width:100%;margin:12px 0;padding:11px 13px;border:1px solid var(--line);border-radius:12px;background:var(--padBg)}
+.checkNotice{gap:7px;font-size:13px;color:var(--link);flex-wrap:wrap}
+.checkNotice span,.batchRecord small{font-size:12px;color:var(--sub)}
+.verifyCard .row{flex-wrap:wrap;gap:2px;margin-top:8px}
+.verifyCard .row button[data-resolve]{color:var(--good)}
+.verifyCard .excerpt .tag{color:var(--link);background:var(--wash)}
+.batchRecord summary{font-weight:600;cursor:pointer;line-height:1.7}
+.batchRecord small{display:block;font-weight:400;white-space:normal}
+.batchEntry{padding:10px 0 0;margin-top:9px;border-top:1px solid var(--line);overflow-wrap:anywhere;font-size:13px;user-select:text}
+.batchEntry b{color:var(--sub);font-size:12px;font-weight:600}
+.batchEntry b[data-outcome="done"]{color:var(--good)}
+.batchEntry b[data-outcome="check"]{color:var(--link)}
+.batchEntry .hint{margin-top:4px;white-space:pre-wrap}
+.batchEntry [data-batch-jump]{float:right;color:var(--link);font-size:12px;padding:1px 2px 2px 8px;gap:3px}
+.batchEntry [data-batch-jump] svg{width:13px;height:13px}

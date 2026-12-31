@@ -4,7 +4,7 @@
 import Foundation
 enum Providers { static let installed=[true,true,true] }
 final class AssistantJob: @unchecked Sendable {
-    init(sessionIdentity:String?=nil){}
+    init(sessionIdentity:String?=nil,termQuery:Bool=false,inlineTerm:Bool=false){}
     var progress:(@Sendable (String)->Void)?
     private let signal=DispatchSemaphore(value:0)
     var isRunning:Bool {true}
@@ -32,7 +32,7 @@ final class AssistantJob: @unchecked Sendable {
         }
         if text.contains("附图回归测试") {
             guard batch,images.count==2,images.allSatisfy({ (try? Data(contentsOf:$0).starts(with:[137,80,78,71]))==true }),
-                  images.allSatisfy({text.contains($0.path)}),text.contains("批注 #1 的参考图 2"),
+                  images.allSatisfy({text.contains($0.path) != selector.isEmpty}),text.contains("批注 #1 的参考图 2"),
                   !text.contains("批注 #2"),!text.contains("不提交的图片"),!text.contains("data:image") else{
                 throw MarginError.message("图片编号、读写或选择范围不符")
             }
@@ -61,6 +61,7 @@ final class AssistantJob: @unchecked Sendable {
             packet["text"]="信号窗｜\\gamma｜只在指定的观测区间内计算读数。｜信号窗\n虚构词｜—｜未在正文出现的词。｜虚构词"
         }
         if text.hasPrefix("用简洁直白的话解释") {
+            guard markdown.isEmpty,text.utf8.count<=4096,!text.contains("不要传输的其它文字"),!text.contains("不应发送文件名") else{throw MarginError.message("单词查询包含多余内容")}
             packet["text"]="### 观测时间\n- 用于观察信号的时间区间。"
         }
         if batch {
@@ -69,6 +70,11 @@ final class AssistantJob: @unchecked Sendable {
                 packet["text"]="{\"version\":\""+version+"\",\"changes\":[{\"id\":1,\"after\":\"测试改文\"}]}"
             } else {
                 packet["revised"]=markdown.replacingOccurrences(of:"待改原文",with:"助手改文")
+                if let selection,let batchID=selection.batchID{
+                    let rows:[Object]=selection.targets.map{["id":$0,"status":"done","evidence":"助手改文"]}
+                    let sheet:Object=["schema":1,"batch":batchID,"version":selection.version,"items":rows]
+                    packet["resultSheet"]=String(decoding:try JSONSerialization.data(withJSONObject:sheet),as:UTF8.self)
+                }
             }
         }
         return packet

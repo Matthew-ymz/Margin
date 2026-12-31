@@ -142,11 +142,25 @@ import WebKit
         await untilChat(()=>$('#chatImages img')?.naturalWidth)
         expectChat(draftImages[0]===alternateID,'archived draft image lost')
         activateThread(chatOrig)
-        mac.isolated=true;who=0
-        nativeSend()
-        expectChat(!mac.inflight&&draftImages.length&&$('#toast').textContent.includes('Codex'),'unsupported transport')
-        who=1;writeChat('快独立问答');nativeSend();await untilChat(()=>!mac.jobs.size)
-        expectChat(!mac.error&&doc.chat.at(-1).text.includes('随附图片 1'),'standalone')
+        mac.isolated=true;who=0;renderPanel();pickConfig('','')
+        for(const color of ['#117722','#227733','#337744','#447755'])await addChat(color)
+        const ids=draftImages.slice()
+        expectChat(ids.length===5,'five pictures')
+        writeChat('采纳这些建议');$('#send').click()
+        expectChat(mac.inflight?.provider===0&&mac.inflight?.model===''&&!draftImages.length,'Antigravity CLI default')
+        await untilChat(()=>!mac.jobs.size)
+        expectChat(!mac.error&&doc.chat.at(-1).from===0&&doc.chat.at(-1).text.includes('随附图片 5')&&doc.chat.at(-2).attachments.join()===ids.join(),'five-picture send')
+        for(const i of [1,2]){
+         who=i;renderPanel();await addChat('#556688');writeChat('')
+         $('#send').click();await untilChat(()=>!mac.jobs.size)
+         const last=doc.chat.at(-1)
+         expectChat(!mac.error&&last.from===i&&last.text.trim().endsWith('随附图片 1')&&doc.chat.at(-2).attachments.length===1,'image only '+agents[i])
+        }
+        who=0;renderPanel();await addChat('#a331dd');writeChat('快模拟失败')
+        const keep=draftImages[0]
+        $('#send').click();await untilChat(()=>!mac.jobs.size)
+        expectChat(mac.error&&draft==='快模拟失败'&&draftImages[0]===keep,'local error discarded draft')
+        $('#dismiss').click();$('.composer .photoRemove').click();writeChat('')
         mac.isolated=false;renderPanel()
         return 'Message and draft restore and standalone channels passed'
     """))
@@ -155,7 +169,7 @@ import WebKit
     try Data(portable.utf8).write(to:record)
     try await load(record)
     print(try await run("""
-        await untilChat(()=>$$('.bubble img').length===3&&$$('.bubble img').every(i=>i.naturalWidth))
+        await untilChat(()=>$$('.bubble img').length===9&&$$('.bubble img').every(i=>i.naturalWidth))
         divider.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowLeft'}))
         expectChat(sidebar.offsetWidth===522,'keyboard')
         divider.dispatchEvent(new MouseEvent('dblclick',{bubbles:true}))

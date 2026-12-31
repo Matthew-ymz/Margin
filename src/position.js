@@ -131,7 +131,7 @@ function alignEditor(pos){
  sourceBox.scrollTop=pos&&!pos.top?Math.round(center(spanRect(node,cursor))+top-y):0
  sourceAnchor={pos,cursor,scroll:sourceBox.scrollTop,rev:doc.rev}
 }
-function placeRead(pos){
+function placeRead(pos,reveal=false){
  if(!pos||paper.hidden||pos.top){paper.scrollTop=0;return}
  if(pos.rev===doc.rev&&pos.readerHeight===paper.scrollHeight&&pos.readerWidth===paper.clientWidth&&Number.isFinite(pos.readerTop)){
   paper.scrollTop=pos.readerTop
@@ -145,8 +145,15 @@ function placeRead(pos){
   }
  }
  if(!closest)return
- let r=closest.el.getBoundingClientRect()
- const walk=document.createTreeWalker(closest.el,NodeFilter.SHOW_TEXT)
+ if(reveal)revealTarget(closest.el)
+ // On reopen the saved line may be inside a now-collapsed appendix.
+ // Restore at its visible heading. Only explicit navigation expands it.
+ let anchor=closest.el
+ for(let fold=anchor.closest('.appendixFold:not([open])');fold;fold=fold.parentElement.closest('.appendixFold:not([open])')){
+  anchor=fold.firstElementChild
+ }
+ let r=anchor.getBoundingClientRect()
+ const walk=document.createTreeWalker(anchor,NodeFilter.SHOW_TEXT)
  let node
  while(node=walk.nextNode()){
   if(node._source==null||pos.offset<node._source||pos.offset>=node._source+node.length)continue
@@ -156,9 +163,9 @@ function placeRead(pos){
  const y=Math.min(view.bottom-12,Math.max(view.top+12,pos.y))
  paper.scrollTop+=Math.round(center(r)-y)
 }
-function alignReader(pos){
+function alignReader(pos,reveal=false){
  readingLock={pos,until:performance.now()+2800,doc}
- placeRead(pos)
+ placeRead(pos,reveal)
 }
 function stabilizeView(){
  if(!sourceMode&&readingLock?.doc===doc&&performance.now()<readingLock.until)placeRead(readingLock.pos)

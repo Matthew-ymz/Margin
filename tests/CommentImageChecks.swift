@@ -114,6 +114,16 @@ import WebKit
     if(mac.error||doc.notes.length!==1||doc.notes[0].id!==2||!doc.raw.includes('助手改文'))throw Error('batch '+mac.error)
     await undoBatch(historyStack.at(-1))
     if(stamp()!==before||doc.notes.length!==2||doc.notes[0].attachments.length!==2)throw Error('undo')
+    mac.isolated=true
+    for(const i of [0,2]){
+     who=i;showTab('notes');mac.skipped.add(2);renderPanel()
+     $('#batch').click()
+     for(let j=0;j<150&&mac.jobs.size;j++)await new Promise(r=>setTimeout(r,35))
+     if(mac.error||!doc.raw.includes('测试改文')||doc.notes.length!==1)throw Error('local image batch '+i+' '+mac.error)
+     await undoBatch(historyStack.at(-1))
+     if(stamp()!==before)throw Error('local undo')
+    }
+    mac.isolated=false;showTab('notes')
     $('[data-edit="1"]').click();$('.photoRemove').click();$('#ok').click()
     if(stamp()===before||doc.notes[0].attachments.length!==1)throw Error('edit/remove')
     return 'Draft, JSON, only selected attachments, cleanup, edit and undo passed'

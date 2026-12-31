@@ -33,7 +33,9 @@ async function commitChatChanges(req,res){
  if(!req.editChat||typeof res.revised!=='string'||res.revised===req.raw)return null
  // Keep annotation selection and the current conversation independent.
  if(res.revised.includes('.margin-files-')||res.revised.includes('.margin-refs-'))throw Error('回复中含临时附件路径，未写回正文。')
- const result=await fileChanges(res.revised,req,new Set())
+ const changeSet=revisionDelta(res.revised,req)
+ const hashes=await verifyRevisionImages(changeSet,new Set(),false)
+ const result={next:{raw:changeSet.revised},edits:changeSet.edits,hashes}
  while(dialog.open||mac.composing||mac.typing||mac.syncing||mac.committing||mac.batch){
   if(req.canceled||req.key!==mac.key)throw Error('已停止。')
   reportProgress(req.nonce,'等待当前操作结束后合并聊天改稿')

@@ -57,10 +57,10 @@ final class Antigravity: @unchecked Sendable {
               (r["response"] as? String ?? "").isEmpty else{return false}
         return true
     }
-    func run(_ text:String, model:String, batch:Bool, retry:@escaping ()->Void = {}) throws -> Object {
-        try call(text,model:model,batch:batch,retry:retry)
+    func run(_ text:String, model:String, batch:Bool, images:[URL]=[], retry:@escaping ()->Void = {}) throws -> Object {
+        try call(text,model:model,batch:batch,images:images,retry:retry)
     }
-    private func call(_ text:String, model:String, batch:Bool, retry:(()->Void)?) throws -> Object {
+    private func call(_ text:String, model:String, batch:Bool, images:[URL], retry:(()->Void)?) throws -> Object {
         let process=Process()
         lock.lock();running=process;lock.unlock()
         guard (model.isEmpty || ModelChoice.valid(model)), !text.isEmpty, text.utf8.count <= 180_000 else {throw MarginError.message("输入过长或模型无效。请减少上下文，单次上限为 180 KB。")}
@@ -69,13 +69,26 @@ final class Antigravity: @unchecked Sendable {
         let temp=fm.temporaryDirectory.appendingPathComponent("Margin-"+UUID().uuidString,isDirectory:true)
         try fm.createDirectory(at:temp,withIntermediateDirectories:false,attributes:[.posixPermissions:0o700])
         defer {try? fm.removeItem(at:temp)}
-        var args=["--sandbox","--mode","plan","--disable-slash-commands","--settings",Self.settings,
-                  "--input-format","stream-json","--output-format","stream-json","--print-timeout","150s"]
-        if !model.isEmpty {args += ["--model",model]}
-        if batch {args += ["--json-schema",Self.schema]}
+        let args:[String]
+        var profile:URL?
+        defer {if let profile {try? fm.removeItem(at:profile)}}
+        if images.isEmpty {
+            var flags=["--sandbox","--mode","plan","--disable-slash-commands","--settings",Self.settings,
+                       "--input-format","stream-json","--output-format","stream-json","--print-timeout","150s"]
+            if !model.isEmpty {flags += ["--model",model]}
+            if batch {flags += ["--json-schema",Self.schema]}
+            args=flags
+        }else{
+            // Keep the ACP settings, conversation and media out of the user's
+            // regular CLI history. The CLI resolves app-data-dir under ~/.gemini.
+            let name="margin-"+UUID().uuidString
+            let folder=fm.homeDirectoryForCurrentUser.appendingPathComponent(".gemini/"+name,isDirectory:true)
+            try fm.createDirectory(at:folder,withIntermediateDirectories:true,attributes:[.posixPermissions:0o700])
+            profile=folder
+            try Data(Self.settings.utf8).write(to:folder.appendingPathComponent("settings.json"),options:.withoutOverwriting)
+            args=["--settings",Self.settings,"acp","--app-data-dir",name,"--sandbox","--disable-telemetry","--include-default-customizations=false"]
+        }
         let input = Pipe(), output = Pipe(), errorPipe = Pipe()
-        var payload=try JSONSerialization.data(withJSONObject:["event":"user","message":["content":text]] as Object)
-        payload.append(10)
         process.executableURL=executable
         process.currentDirectoryURL=temp
         process.arguments=args
@@ -117,6 +130,21 @@ final class Antigravity: @unchecked Sendable {
                 errors.keep(chunk,cap:96*1024)
             }
         }
+        if !images.isEmpty {
+            let client=PicturePrompt(input:input.fileHandleForWriting,output:output.fileHandleForReading,
+                                     progress:progress,diagnostic:diagnostic)
+            let turn=Result {try client.run(text,model:model,batch:batch,images:images,cwd:temp)}
+            try? input.fileHandleForWriting.close()
+            // End the one-shot ACP server on EOF, even on a malformed reply.
+            let shutdown=DispatchWorkItem { if process.isRunning {process.terminate()} }
+            DispatchQueue.global().asyncAfter(deadline:.now()+3,execute:shutdown)
+            while !output.fileHandleForReading.availableData.isEmpty {}
+            process.waitUntilExit();group.wait();shutdown.cancel()
+            if let why=stopped(){throw MarginError.message(why)}
+            return try turn.get()
+        }
+        var payload=try JSONSerialization.data(withJSONObject:["event":"user","message":["content":text]] as Object)
+        payload.append(10)
         let outgoing=payload
         DispatchQueue.global().async {
             let w=input.fileHandleForWriting
@@ -164,7 +192,7 @@ final class Antigravity: @unchecked Sendable {
                 retry()
                 Thread.sleep(forTimeInterval:1.5)
                 if let why=stopped(){throw MarginError.message(why)}
-                return try call(text,model:model,batch:batch,retry:nil)
+                return try call(text,model:model,batch:batch,images:images,retry:nil)
             }
             #if MARGIN_TEST
             print("agy exit",process.terminationStatus,"result",result?["status"] ?? "missing","bytes",count,"turns",result?["num_turns"] ?? "?", "usage", (result?["usage"] as? Object)?["total_tokens"] ?? "?")

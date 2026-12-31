@@ -25,7 +25,16 @@ elif action=='agent send':
         attachment=Path(files[1])
         assert attachment.parent.name.startswith('.margin-files-')
         assert attachment.read_text()=='chat source 672'
-    else:assert '请通读并直接修改工作稿' in text
+        assert '.margin-results-' not in text
+    else:
+        assert '请通读并直接修改工作稿' in text
+        assert '结果单' in text and '补图 [批注' not in text and '改文「原句」' not in text
+        sheet=Path(re.search(r'`([^`]+\.margin-results-[^`]+\.json)`',text)[1])
+        packet=json.loads(sheet.read_text())
+        assert sheet.parent==root and sheet.name=='.margin-results-'+packet['batch']+'.json'
+        assert packet['schema']==1 and packet['version'].startswith('v')
+        expected=2 if mode=='rename' and (root/'sends').exists() else 1
+        assert f'批注 #{expected}' in text and packet['items']==[dict(id=expected,status='',evidence='')]
     with (root/'sends').open('a') as f:f.write('send\n')
     (root/'prompt').write_text(text)
     result=dict(status='accepted',receipt=dict(orcaSessionId=sid,requestId='r1'))
@@ -38,10 +47,27 @@ elif action=='agent wait':
         result=dict(status='timed_out')
     else:
         draft=root/re.search(r'`([^`]+)`',text)[1]
-        if mode=='rename' and (root/'sends').read_text().count('send')==2:
+        if mode.startswith('supplement'):
+            (root/'extra.svg').write_text((root/'one.svg').read_text().replace('r="10"', 'r="15"'))
+            draft.write_text(draft.read_text()+'\n![长期预测](extra.svg)\n')
+        elif mode=='image-only':
+            pic=root/'one.svg'
+            pic.write_text(pic.read_text().replace('r="10"', 'r="15"'))
+        elif mode=='rename' and (root/'sends').read_text().count('send')==2:
             assert draft.name.startswith('改名后.margin-') and draft.read_text()=='改写后的段落。\n'
             draft.write_text('第二轮改文。\n')
-        elif mode!='unchanged':draft.write_text('改写后的段落。\n')
+        elif mode not in ('unchanged','open','no-op'):draft.write_text('改写后的段落。\n')
+        if mode not in ('chat','unchanged'):
+            sheet=Path(re.search(r'`([^`]+\.margin-results-[^`]+\.json)`',text)[1])
+            packet=json.loads(sheet.read_text())
+            evidence='extra.svg' if mode.startswith('supplement') else 'one.svg' if mode=='image-only' else draft.read_text().strip()
+            packet['items'][0].update(status='done',evidence=evidence)
+            if mode=='open':packet['items'][0].update(status='open',evidence='缺少对照组')
+            if mode=='wrong-batch':packet['batch']='previous task'
+            if mode=='duplicate':packet['items']*=2
+            if mode=='missing-sheet':sheet.unlink()
+            elif mode=='malformed':sheet.write_text('{')
+            else:sheet.write_text(json.dumps(packet,ensure_ascii=False))
         result=dict(status='done',outcome='success',turn='own' if mode in ('wait','interrupt','chat') else 'shared',requestId='r1',orcaSessionId=sid)
         if mode=='wrong-id':result['requestId']='another'
         if mode=='wrong-session':result['orcaSessionId']='another'
@@ -61,6 +87,9 @@ elif action=='agent read':
     if mode=='later':entries.extend([dict(kind='message',role='user',text='另一个问题'),dict(kind='message',role='assistant',text='不相关的回复')])
     if mode=='bad-history':user['text']='不匹配的请求。'
     if mode=='quote':entries=[user,dict(kind='message',role='user',text='同意'),dict(kind='message',role='assistant',text='批注 #1 改文「改写后的段落。」')]
+    if mode.startswith('supplement'):
+        msg['text']=draft+'\n已附上长期的结果。'
+        entries=[user,dict(kind='message',role='user',text='保留原图'),msg]
     if mode=='no-name':entries[-1]=dict(kind='message',role='assistant',text='不相关的回复')
     limited=mode=='long' and arg('--limit')=='100'
     if limited:entries=entries[1:]

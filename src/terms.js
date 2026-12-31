@@ -11,6 +11,8 @@ function resetTerms(saved){
  const state=saved?.termBook
  const valid=list=>Array.isArray(list)?list.filter(r=>r&&typeof r.label==='string'&&typeof r.explanation==='string'&&Array.isArray(r.symbols)&&r.symbols.every(x=>typeof x==='string')):[]
  termBook={manual:valid(state?.manual),ai:valid(state?.ai),ignored:Array.isArray(state?.ignored)?state.ignored:[],version:state?.version||'',thread:state?.thread||''}
+ if(state?.lookupThread)termBook.lookupThread=state.lookupThread
+ if(desktop)definitionPreviews.clear()
  termTab=!!saved?.termTab
  termJob=null
  $('#termFilter').value=''
@@ -203,11 +205,6 @@ function foldGlossary(el,title,number){
  update()
  fold.ontoggle=()=>{if(fold.isConnected){update();markers();trackChapter();queueMath()}}
 }
-function openGlossaryAt(element){
- const fold=element?.closest('.glossFold')||(element?.classList.contains('glossTitle')?element.nextElementSibling:null)
- if(fold?.matches('.glossFold'))fold.open=true
-}
-
 function annotateTerms(){
  clearTip()
  definitions.clear()
@@ -216,18 +213,25 @@ function annotateTerms(){
  loadTermBook()
  if(!termsEnabled)return
  annotateSymbols()
- const terms=[...definitions.keys()].filter(id=>!id.startsWith('math:')&&!termBook.ignored.includes(definitions.get(id).id)).sort((a,b)=>b.length-a.length).slice(0,600)
+ const candidates=[...definitions.keys()].filter(id=>!id.startsWith('math:')&&!termBook.ignored.includes(definitions.get(id).id))
+ const explicit=new Set(candidates.filter(id=>{
+  const e=definitions.get(id)
+  return e.weight===6&&(id===keyOf(e.label)||id===keyOf(e.anchor||''))
+ }))
+ // A large generated index must not push the user's own words out of view.
+ const terms=candidates.sort((a,b)=>b.length-a.length).filter((id,i)=>i<600||explicit.has(id))
  if(!terms.length)return
  const re=new RegExp(terms.map(t=>t.replace(/[.*+?^`${}()|[\]\\]/g,'\\$&')).join('|'),'igu')
  const walk=document.createTreeWalker(article,NodeFilter.SHOW_TEXT)
  const nodes=[]
  let n
  while(n=walk.nextNode()){
-  if(n._source==null||!n.data.trim()||n.parentElement.closest('.noDefinitions,.glossFold,table,.formula,.katex,.metadataBox,.figure,.imgAlt,.footnotes,pre,code,a,button,ins,del,.termWord,[data-foot],h1,h2,h3,h4,h5,h6'))continue
-  nodes.push(n)
+  if(n._source==null||!n.data.trim()||n.parentElement.closest('.formula,.katex,.metadataBox,.figure,.imgAlt,.footnotes,pre,code,a,button,ins,del,.termWord,[data-foot]'))continue
+  const explicitOnly=!!n.parentElement.closest('.noDefinitions,.glossFold,table,h1,h2,h3,h4,h5,h6')
+  if(!explicitOnly||explicit.size)nodes.push({node:n,explicitOnly})
  }
  const seen=new WeakMap()
- for(const node of nodes){
+ for(const {node,explicitOnly} of nodes){
   const group=node.parentElement.closest('[data-src]')||node.parentElement
   let named=seen.get(group)
   if(!named){named=new Set();seen.set(group,named)}
@@ -241,14 +245,19 @@ function annotateTerms(){
   for(const match of node.data.matchAll(re)){
    const name=match[0],id=keyOf(name),start=match.index,end=start+name.length
    const entry=definitions.get(id)
-   if(!entry||named.has(id)||definedRanges.get(node)?.some(([a,b])=>start<b&&end>a))continue
-   if(/^[a-z\d]/i.test(name)&&/[a-z\d_]/i.test(node.data[start-1]||''))continue
-   if(/[a-z\d]$/i.test(name)&&/[a-z\d_]/i.test(node.data[end]||''))continue
+   const saved=explicit.has(id)
+   if(!entry||(!saved&&(explicitOnly||named.has(id)||definedRanges.get(node)?.some(([a,b])=>start<b&&end>a))))continue
+   // An explicit selection can be inside a word. Keep normal word
+   // boundaries everywhere else, including unrelated acronyms.
+   if(!saved||entry.start!==node._source+start){
+    if(/^[a-z\d]/i.test(name)&&/[a-z\d_]/i.test(node.data[start-1]||''))continue
+    if(/[a-z\d]$/i.test(name)&&/[a-z\d_]/i.test(node.data[end]||''))continue
+   }
    if(/^[a-z0-9-]+$/.test(id)&&entry._shortCodes?.size&&[...entry._shortCodes].some(w=>keyOf(w)===id&&w!==name))continue
    named.add(id)
    append(offset,start)
    const word=document.createElement('span')
-   word.className='termWord';word.dataset.term=id;word.tabIndex=0;word.setAttribute('role','button');word.setAttribute('aria-haspopup','dialog')
+   word.className=saved?'termWord savedTerm':'termWord';word.dataset.term=id;word.tabIndex=0;word.setAttribute('role','button');word.setAttribute('aria-haspopup','dialog')
    word.setAttribute('aria-label',name+'，查看释义')
    append(start,end,word);offset=end
   }

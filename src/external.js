@@ -135,7 +135,7 @@ function externalBanner(){
  if(!bar)return
  bar.replaceChildren()
  const r=mac.remote
- const detached=doc.notes.filter(n=>n.detached).length
+ const detached=ordered().filter(n=>n.detached).length
  bar.hidden=!r&&!mac.externalStatus
  if(bar.hidden)return
  const msg=document.createElement('span')

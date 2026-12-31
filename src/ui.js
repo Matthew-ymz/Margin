@@ -66,6 +66,7 @@ function noteEdit(n,replace=false){
   if(n.region)item.region=n.region
   if(exists){
    if(n.after!==item.after)delete n.why
+   delete n.outcome
    Object.assign(n,item);photos.apply(n)
   }else{
    photos.apply(item);doc.notes.push(item)
@@ -74,7 +75,7 @@ function noteEdit(n,replace=false){
   dialog.close();focusId=item.id;refreshNotes();renderPanel()
   if(desktop)checkpoint()
   if(exists&&tab!=='talk')showCard(item.id)
-  toast(exists?'批注已保存':'已加入批注 · 共 '+doc.notes.length+' 条')
+  toast(exists?'批注已保存':'已加入批注 · 共 '+ordered().length+' 条')
  }
  for(const field of [$('#bodyText'),$('#newText')])field.onkeydown=e=>{
   if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing&&e.keyCode!==229){e.preventDefault();e.stopPropagation();$('#ok').click()}
@@ -173,6 +174,7 @@ function send(){
 function resolveNote(id){
  const n=noteBy(id)
  if(!n||(desktop&&mac.batch?.selected.has(n.id)))return
+ if(desktop&&n.outcome)recordManualDecision(n,'done')
  doc.notes=doc.notes.filter(x=>x!==n)
  chosen.delete(n.id)
  if(desktop)mac.skipped?.delete(n.id)
@@ -182,10 +184,13 @@ function resolveNote(id){
  toast('已标记批注 '+n.id+' 为已解决')
 }
 function notesTab(){
- panel.innerHTML=doc.notes.length?`<div class="subhead">按正文顺序 <span>${doc.notes.length} 条待处理</span></div>`+ordered().map(n=>`<div class="card" data-id="${n.id}">${quoteCard(n)}<div class="comment">${esc(n.body||(hasAttachments(n)?"见参考图":""))}</div>
+ const list=ordered(),verify=checks()
+ panel.innerHTML=list.length?`<div class="subhead" id="openHeading">按正文顺序 <span>${list.length} 条待处理</span></div>`+list.map(n=>`<div class="card" data-id="${n.id}">${quoteCard(n)}<div class="comment">${esc(n.body||(hasAttachments(n)?"见参考图":""))}</div>
+ ${n.outcome?.detail?'<div class="hint reason">'+esc(n.outcome.detail)+'</div>':''}
  <div class="row"><span class="hint">${n.detached?'原文有变 · 需重新定位':ready(n)?esc(n.source||'已有建议'):'待补改文'}</span><div class="space"></div><button data-resolve="${n.id}" title="标记此批注已解决并移除">${icon('ok')}已解决</button><button data-edit="${n.id}">${icon('pen')}编辑</button></div></div>`).join(''):
- '<div class="empty">还没有待处理的批注。<br>选中一句话，点击「批注」。</div>'
- bottom.innerHTML=`<button id="batch" class="primary full" ${doc.notes.length?'':'disabled'}>统一处理 ${doc.notes.length} 条批注 ${icon('arrow')}</button>`
+ verify.length?'':'<div class="empty">还没有待处理的批注。<br>选中一句话，点击「批注」。</div>'
+ if(verify.length)renderChecks(verify)
+ bottom.innerHTML=`<button id="batch" class="primary full" ${list.length?'':'disabled'} ${!list.length&&verify.length?'hidden':''}>统一处理 ${list.length} 条批注 ${icon('arrow')}</button>`
  $('#batch').onclick=newReview
 }
 function review(){
@@ -218,7 +223,7 @@ function renderPanel(){
   $('#save').classList.toggle('dirty',savedState!==JSON.stringify(doc))
   $('#save').title=$('#save').classList.contains('dirty')?'当前审阅仅保存在页面内，点击导出记录':'导出文档或审阅记录'
  }
- $('#count').textContent=doc.notes.length
+ $('#count').textContent=ordered().length
  for(const b of $$('[data-tab]'))b.classList.toggle('selected',b.dataset.tab===tab)
  if(tab==='talk')talk();else if(tab==='notes')notesTab();else review()
  for(const b of $$('[data-go]'))b.onclick=()=>{jump(b.dataset.go);if(small())side(false)}
@@ -226,7 +231,7 @@ function renderPanel(){
  for(const b of $$('[data-resolve]'))b.onclick=()=>resolveNote(b.dataset.resolve)
  for(const card of $$('.card[data-id]')){
   const n=noteBy(card.dataset.id)
-  if(!n?.detached)continue
+  if(!n?.detached||needsCheck(n))continue
   const link=card.querySelector('[data-go]')
   if(link)link.onclick=()=>beginMove(n.id)
   const row=card.querySelector('.row:last-child')
@@ -239,8 +244,16 @@ function renderPanel(){
  if(desktop){nativePanel();bindSkills();reportChatBox()}
 }
 // Manual round-trip uses a snapshot identifier, not a credential.
-function stamp(base=doc){
- const s=JSON.stringify([base.name,base.rev,base.raw,ordered(base).map(n=>[n.id,n.start,n.quote,n.body,n.after,...(n.attachments||[])]),base.pins])
+function stamp(base=doc,legacy=false){
+ const rows=[...base.notes].sort((a,b)=>a.start-b.start).map(n=>{
+  const row=[n.id,n.start,n.quote,n.body,n.after,...(n.attachments||[])]
+  if(!legacy&&(n.region||n.detached||n.outcome)){
+   const r=n.region
+   row.push([!!n.detached,n.outcome?.status,r?.path,r?.x,r?.y,r?.w,r?.h,r?.width,r?.height])
+  }
+  return row
+ })
+ const s=JSON.stringify([base.name,base.rev,base.raw,rows,base.pins])
  let h=2166136261
  for(let i=0;i<s.length;i++)h=Math.imul(h^s.charCodeAt(i),16777619)
  return 'v'+base.rev+'-'+(h>>>0).toString(16)
@@ -402,7 +415,7 @@ document.addEventListener('selectionchange',()=>{
  }
 })
 $('.measure').onclick=e=>{
- if(e.target.closest('a.noteLink'))return
+ if(e.target.closest('a.link[href]'))return
  const m=e.target.closest('[data-id]')
  if(!m||!getSelection().isCollapsed)return
  const id=+m.dataset.id
